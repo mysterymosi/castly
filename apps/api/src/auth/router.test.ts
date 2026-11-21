@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm"
 import { TRPCError } from "@trpc/server"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { schema } from "@workspace/db"
 
-import { AuthRejected, INVALID_OTP_MESSAGE, type AuthClient } from "./supabase.js"
+import { AuthRejected, INVALID_OTP_MESSAGE, supabaseAuth, type AuthClient } from "./supabase.js"
 import { otpLimiter } from "./rate-limit.js"
 import { db } from "../db.js"
 import { deleteAuthUser, seedAuthUser } from "../test/seed-auth-user.js"
@@ -39,6 +39,8 @@ describe("auth.requestOtp", () => {
   })
 
   afterEach(async () => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
     while (seededUserIds.length > 0) {
       const id = seededUserIds.pop()
       if (id) await deleteAuthUser(id)
@@ -250,5 +252,39 @@ describe("auth.requestOtp", () => {
       .from(schema.users)
       .where(eq(schema.users.id, userId))
     expect(user?.dateOfBirth).toBe(adult)
+    expect(await db.select().from(schema.verifications).where(eq(schema.verifications.userId, userId)))
+      .toEqual([])
+  })
+
+  it("records confirmed phones once and keeps verification data out of the session response", async () => {
+    const userId = await seedAuthUser("confirmed-phone", adult)
+    seededUserIds.push(userId)
+    const email = "middleware-confirmed-phone@example.com"
+    const confirmedAt = "2025-01-15T10:00:00.000Z"
+    vi.stubEnv("SUPABASE_SECRET_KEY", "test-auth-key")
+    let phoneConfirmedAt: string | null = null
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
+      access_token: "access",
+      refresh_token: "refresh",
+      expires_in: 3600,
+      user: {
+        id: userId, email, phone: "2348000000000", phone_confirmed_at: phoneConfirmedAt,
+        email_confirmed_at: confirmedAt, confirmed_at: confirmedAt,
+      },
+    })))
+    const api = caller(supabaseAuth).auth
+    const query = () => db.select().from(schema.verifications).where(eq(schema.verifications.userId, userId))
+    await api.verifyOtp({ email, token: "123456" })
+    expect(await query()).toEqual([])
+
+    phoneConfirmedAt = confirmedAt
+    await expect(api.verifyOtp({ email, token: "123456" })).resolves.toEqual({
+      accessToken: "access", refreshToken: "refresh", expiresIn: 3600,
+    })
+    await api.verifyOtp({ email, token: "123456" })
+    expect(await query()).toMatchObject([{
+      tier: "phone", provider: "supabase_phone_otp", providerRef: userId, status: "approved",
+      reviewedAt: new Date(confirmedAt),
+    }])
   })
 })

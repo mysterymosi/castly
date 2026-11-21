@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS auth.users (
   aud text,
   role text,
   email text,
+  phone text,
+  phone_confirmed_at timestamptz,
   raw_app_meta_data jsonb,
   raw_user_meta_data jsonb,
   created_at timestamptz,

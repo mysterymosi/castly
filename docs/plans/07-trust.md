@@ -16,7 +16,9 @@ CSAM hash-matching (TECH_SPEC §18.3) is launch-blocking but implemented in **M1
 
 `verifications`: tier `phone | id | professional`, provider refs and outcomes only — **never raw ID images or selfies**.
 
-Phone tier is created at OTP (M1). Professional: CAC lookup **or** work-email domain **or** manual production-history review. ID (talent): Smile ID document + liveness, optional.
+**Status.** Migration `0023` adds the verification table with default-deny RLS, review and expiry timestamps, and a database constraint that limits provider references to short identifiers. The table stores verification outcomes in `status`. Professional records support CAC lookup, work email, or manual production-history review. The optional talent ID tier supports Smile ID.
+
+Castly currently signs users in by email OTP. A phone approval is recorded only when Supabase Auth confirms that account has a verified phone number. The migration backfills confirmed phones and existing booker requests. Requests stay pending until a method is selected and a review completes. The action gate and verification flows follow in 7.2–7.4.
 
 **Acceptance.** A verification row stores `provider_ref` and status, not a document blob. Listing the table in a debug query shows no image URLs to identity documents.
 

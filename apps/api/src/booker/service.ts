@@ -6,7 +6,7 @@ import type {
   ProjectType,
   updateBookerProfileInput,
 } from "@workspace/schema"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { BookerError } from "./errors.js"
@@ -91,23 +91,42 @@ export async function updateBookerProfile(
 }
 
 /**
- * Stub until M7: records that the booker asked to be verified. Idempotent — the first request
- * time is kept. The review flow and `verifications` rows are M7.
+ * Records the request before the booker chooses a method. The profile timestamp keeps the first
+ * request time. A pending professional row is added only when the booker has no open or approved
+ * one, so a repeat call neither re-queues an approved booker nor duplicates a request. After a
+ * rejection a new row is created with a fresh `created_at`, which keeps queue-age timers honest.
  */
 export async function submitBookerVerification(
   db: Db,
   userId: string,
 ): Promise<BookerProfileState> {
-  const updated = await db
-    .update(schema.bookerProfiles)
-    .set({
-      verificationRequestedAt: sql`coalesce(${schema.bookerProfiles.verificationRequestedAt}, now())`,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.bookerProfiles.userId, userId))
-    .returning({ userId: schema.bookerProfiles.userId })
-  if (updated.length === 0) {
-    throw new BookerError("Finish your booker profile first", "profile_required")
-  }
+  await db.transaction(async (tx) => {
+    // The update holds a row lock until commit, so concurrent submits for one booker serialise
+    // and the existence check below cannot race with another insert.
+    const [profile] = await tx
+      .update(schema.bookerProfiles)
+      .set({
+        verificationRequestedAt: sql`coalesce(${schema.bookerProfiles.verificationRequestedAt}, now())`,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.bookerProfiles.userId, userId))
+      .returning({ requestedAt: schema.bookerProfiles.verificationRequestedAt })
+    if (!profile?.requestedAt) {
+      throw new BookerError("Finish your booker profile first", "profile_required")
+    }
+    const [open] = await tx
+      .select({ id: schema.verifications.id })
+      .from(schema.verifications)
+      .where(
+        and(
+          eq(schema.verifications.userId, userId),
+          eq(schema.verifications.tier, "professional"),
+          inArray(schema.verifications.status, ["pending", "approved"]),
+        ),
+      )
+      .limit(1)
+    if (open) return
+    await tx.insert(schema.verifications).values({ userId, tier: "professional" })
+  })
   return getBookerProfileState(db, userId)
 }

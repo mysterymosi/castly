@@ -24,7 +24,7 @@ export const bookerRouter = router({
       return callProcedure(() => updateBookerProfile(ctx.db, ctx.userId, input))
     }),
 
-  /** Stub until M7: records the request; does not change `verification_tier`. */
+  /** Records a pending request. Reviews and approvals are handled separately. */
   submitVerification: bookerProcedure.output(bookerProfileStateSchema).mutation(({ ctx }) => {
     return callProcedure(() => submitBookerVerification(ctx.db, ctx.userId))
   }),

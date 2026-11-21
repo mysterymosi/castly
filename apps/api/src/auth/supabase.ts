@@ -27,6 +27,7 @@ export type AuthSession = {
   expiresIn: number
   userId: string
   email: string
+  phoneConfirmedAt?: Date
 }
 
 function required(name: string) {
@@ -64,7 +65,12 @@ function sessionFrom(
     access_token?: string
     refresh_token?: string
     expires_in?: number
-    user?: { id?: string; email?: string | null }
+    user?: {
+      id?: string
+      email?: string | null
+      phone?: string | null
+      phone_confirmed_at?: string | null
+    }
   },
   fallbackEmail: string
 ): AuthSession {
@@ -76,12 +82,19 @@ function sessionFrom(
   ) {
     throw new Error("Supabase auth returned an incomplete session")
   }
+  const phoneConfirmedAt =
+    body.user.phone?.trim() && body.user.phone_confirmed_at
+      ? new Date(body.user.phone_confirmed_at)
+      : undefined
   return {
     accessToken: body.access_token,
     refreshToken: body.refresh_token,
     expiresIn: body.expires_in,
     userId: body.user.id,
     email: body.user.email || fallbackEmail,
+    ...(phoneConfirmedAt && Number.isFinite(phoneConfirmedAt.getTime())
+      ? { phoneConfirmedAt }
+      : {}),
   }
 }
 
