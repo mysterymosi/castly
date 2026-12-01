@@ -14,7 +14,7 @@ import {
 } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
-import { bookerProcedure, router } from "../trpc/trpc.js"
+import { bookerProcedure, requireProfessionalVerification, router } from "../trpc/trpc.js"
 import { nextCards } from "./next.js"
 import { previewDeck } from "./preview.js"
 import { startDeck } from "./session.js"
@@ -47,10 +47,14 @@ export const deckRouter = router({
 
   /**
    * A decision on a served card: pass, interest (onto the role's shortlist, or Saved talent),
-   * or save for later (Saved talent). Ungated in M5; `verifiedBooker` gates interest from M7.
+   * or save for later (Saved talent). Only interest requires professional verification.
    */
   swipe: bookerProcedure
     .input(deckSwipeInput)
+    .use(async ({ ctx, input, next }) => {
+      if (input.direction === "interest") await requireProfessionalVerification(ctx)
+      return next()
+    })
     .output(deckSwipeResultSchema)
     .mutation(({ ctx, input }) => callProcedure(() => swipeCard(ctx.db, ctx.userId, input))),
 

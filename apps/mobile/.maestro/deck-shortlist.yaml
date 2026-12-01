@@ -1,5 +1,6 @@
 # Swipe → undo → goal → shortlist → compare (M5 5.9). Needs a signed-in booker with a finished
-# booker profile and at least three live talents in their deck (`pnpm --filter api seed:deck`).
+# booker profile with professional approval and at least three live talents in their deck
+# (`pnpm --filter api seed:deck`).
 # Interested swipes without a role land on Saved talent, so the compare step reads that list.
 #   maestro test apps/mobile/.maestro/deck-shortlist.yaml
 appId: com.okimmosi.mobile

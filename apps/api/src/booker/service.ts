@@ -6,10 +6,11 @@ import type {
   ProjectType,
   updateBookerProfileInput,
 } from "@workspace/schema"
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, exists, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { BookerError } from "./errors.js"
+import { activeProfessionalApproval, effectiveBookerTier, pendingProfessionalRequest } from "./verification.js"
 
 // The schema package's enum lists must match the database enums exactly, in both directions.
 type DbVertical = (typeof schema.bookerVertical.enumValues)[number]
@@ -33,6 +34,12 @@ async function loadProfile(db: Db, userId: string) {
     .select({
       profile: schema.bookerProfiles,
       cityName: schema.cities.name,
+      verificationTier: effectiveBookerTier(db),
+      professionalVerificationPending: exists(db
+        .select({ id: schema.verifications.id })
+        .from(schema.verifications)
+        .where(pendingProfessionalRequest(schema.bookerProfiles.userId)),
+      ).mapWith(Boolean),
     })
     .from(schema.bookerProfiles)
     .leftJoin(schema.cities, eq(schema.bookerProfiles.cityId, schema.cities.id))
@@ -47,7 +54,8 @@ async function loadProfile(db: Db, userId: string) {
     cityId: profile.cityId,
     cityName: row.cityName,
     typicalProjectTypes: profile.typicalProjectTypes,
-    verificationTier: profile.verificationTier,
+    verificationTier: row.verificationTier,
+    professionalVerificationPending: row.professionalVerificationPending,
     verificationRequestedAt: profile.verificationRequestedAt?.toISOString() ?? null,
   }
 }
@@ -92,9 +100,8 @@ export async function updateBookerProfile(
 
 /**
  * Records the request before the booker chooses a method. The profile timestamp keeps the first
- * request time. A pending professional row is added only when the booker has no open or approved
- * one, so a repeat call neither re-queues an approved booker nor duplicates a request. After a
- * rejection a new row is created with a fresh `created_at`, which keeps queue-age timers honest.
+ * request time. An existing pending request or active approval prevents duplicate requests. After
+ * rejection or expiry, a new request gets a fresh `created_at` for the review queue.
  */
 export async function submitBookerVerification(
   db: Db,
@@ -118,11 +125,7 @@ export async function submitBookerVerification(
       .select({ id: schema.verifications.id })
       .from(schema.verifications)
       .where(
-        and(
-          eq(schema.verifications.userId, userId),
-          eq(schema.verifications.tier, "professional"),
-          inArray(schema.verifications.status, ["pending", "approved"]),
-        ),
+        or(activeProfessionalApproval(userId), pendingProfessionalRequest(userId)),
       )
       .limit(1)
     if (open) return

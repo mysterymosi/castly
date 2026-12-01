@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { TRPCError } from "@trpc/server"
+import { schema } from "@workspace/db"
 import { db } from "../db.js"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -70,12 +71,19 @@ describe("tRPC middleware ladder", () => {
     } satisfies Partial<TRPCError>)
   })
 
-  it("allows booker procedures after enableMode('booker')", async () => {
+  it("requires a professional approval in addition to booker mode", async () => {
     const userId = await seedAuthUser("booker-enabled", adult)
     seededUserIds.push(userId)
     const api = authedCaller(userId)
     await api.auth.enableMode({ mode: "booker" })
     await expect(api.access.bookerPing()).resolves.toEqual({ ok: true })
+    await expect(api.access.verifiedBookerPing()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Professional verification is required",
+    })
+    await db.insert(schema.verifications).values({
+      userId, tier: "professional", provider: "production_history", status: "approved",
+    })
     await expect(api.access.verifiedBookerPing()).resolves.toEqual({ ok: true })
   })
 

@@ -149,6 +149,7 @@ describe("booker profile", () => {
     const first = await api.booker.submitVerification()
     expect(first.profile?.verificationRequestedAt).toBeTruthy()
     expect(first.profile?.verificationTier).toBe("phone")
+    expect(first.profile?.professionalVerificationPending).toBe(true)
 
     const again = await api.booker.submitVerification()
     expect(again.profile?.verificationRequestedAt).toBe(first.profile?.verificationRequestedAt)
@@ -183,7 +184,10 @@ describe("booker profile", () => {
     await db.update(schema.verifications)
       .set({ status: "approved", reviewedAt: new Date() })
       .where(eq(schema.verifications.id, request.id))
-    await api.booker.submitVerification()
+    const approved = await api.booker.submitVerification()
+    expect(approved.profile).toMatchObject({
+      verificationTier: "professional", professionalVerificationPending: false,
+    })
     expect(await professional()).toHaveLength(1)
 
     // After a rejection the booker can ask again; the new row is dated now, not at the first request.
@@ -197,6 +201,15 @@ describe("booker profile", () => {
     const fresh = rows.find((row) => row.id !== request.id)
     expect(fresh).toMatchObject({ status: "pending", provider: null, providerRef: null })
     expect(fresh!.createdAt.getTime()).toBeGreaterThan(request.createdAt.getTime())
+
+    await db.update(schema.verifications)
+      .set({ provider: "production_history", status: "approved", expiresAt: new Date(0) })
+      .where(eq(schema.verifications.id, fresh!.id))
+    const renewed = await api.booker.submitVerification()
+    expect(renewed.profile).toMatchObject({
+      verificationTier: "phone", professionalVerificationPending: true,
+    })
+    expect(await professional()).toHaveLength(3)
   })
 
   it("accepts verification references and rejects document locations and tier mismatches", async () => {

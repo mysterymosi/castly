@@ -64,6 +64,7 @@ export const bookerProfileSchema = z.object({
   cityName: z.string().nullable(),
   typicalProjectTypes: z.array(projectTypeSchema),
   verificationTier: verificationTierSchema,
+  professionalVerificationPending: z.boolean(),
   /** ISO time the booker asked to be verified; the review itself is M7. */
   verificationRequestedAt: z.string().nullable(),
 })

@@ -181,7 +181,7 @@ describe("project and role CRUD", () => {
   })
 
   it("stores a blank brief as no brief and keeps roles unpublished", async () => {
-    const { api } = await newBooker("project-publish")
+    const { userId, api } = await newBooker("project-publish")
     const project = await api.project.create({ name: "Music video" })
     const created = await api.role.create({
       projectId: project.id,
@@ -192,7 +192,15 @@ describe("project and role CRUD", () => {
     const role = created.roles[0]!
     expect(role.brief).toBeNull()
 
-    await expect(api.role.publish({ roleId: role.id })).rejects.toMatchObject({ code: "FORBIDDEN" })
+    await expect(api.role.publish({ roleId: role.id })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Professional verification is required",
+    })
+    await db.insert(schema.verifications).values({
+      userId, tier: "professional", provider: "production_history", status: "approved",
+    })
+    await expect(api.role.publish({ roleId: role.id })).rejects.toMatchObject({
+      code: "FORBIDDEN", message: "Publishing roles opens with the open-roles board",
+    })
 
     // A client that smuggles isPublished in gets it stripped, not applied.
     const updated = await api.role.update({

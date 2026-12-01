@@ -32,6 +32,8 @@ UI: right-swipe and Interested button prompt to verify instead of recording inte
 
 **Acceptance.** Integration tests: unverified booker `deck.swipe` interest fails; pass succeeds; `message.send` fails. Verified booker succeeds. Gate is in middleware, not only in the UI.
 
+**Status.** The API requires a current professional approval from `verifications` for interest, sends from the booker side of a conversation, and access to `role.publish`. Talent can still reply. Discover keeps the card visible and offers to request verification when approval is missing. The review flow follows in 7.3, and role publishing opens with the M9 board. This task uses migration `0023` from 7.1.
+
 ### 7.3 Booker professional verification flow
 
 Mobile + admin queue. Booker-professional queue is **prioritised** (activation path).

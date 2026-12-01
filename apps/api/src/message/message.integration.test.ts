@@ -89,6 +89,25 @@ async function sqlCode(work: Promise<unknown>) {
 describe("message.send and list", () => {
   afterEach(cleanupDeckFixtures)
 
+  it("checks current approval for the conversation's booker and allows the talent to reply", async () => {
+    const c = await chat("send-verification")
+    await c.booker.api.auth.enableMode({ mode: "talent" })
+    await c.talent.api.auth.enableMode({ mode: "booker" })
+    const verification = eq(schema.verifications.userId, c.booker.userId)
+    await db.update(schema.verifications).set({ expiresAt: new Date(0) }).where(verification)
+    const input = { conversationId: c.conversationId, body: "Are you free?" }
+    await expect(c.booker.api.message.send(input)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "Professional verification is required",
+    })
+    expect((await c.booker.api.message.list(input)).messages).toEqual([])
+
+    await expect(c.talent.api.message.send({ ...input, body: "Yes" }))
+      .resolves.toMatchObject({ senderId: c.talent.userId })
+    await db.update(schema.verifications).set({ expiresAt: null }).where(verification)
+    await expect(c.booker.api.message.send(input)).resolves.toMatchObject({ senderId: c.booker.userId })
+  })
+
   it("lets both sides talk, newest first", async () => {
     const c = await chat("talk")
     await c.booker.api.message.send({ conversationId: c.conversationId, body: "  Are you free on the 12th?  " })

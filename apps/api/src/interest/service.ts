@@ -3,9 +3,10 @@ import { schema } from "@workspace/db"
 import type { BookerVertical, IncomingInterests } from "@workspace/schema"
 import { and, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm"
 
+import { effectiveBookerTier, hasProfessionalApproval } from "../booker/verification.js"
+import { recordPush } from "../notification/events.js"
 import { interestHeadline } from "./copy.js"
 import { InterestError } from "./errors.js"
-import { recordPush } from "../notification/events.js"
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 
@@ -14,15 +15,6 @@ export const INTEREST_TTL_DAYS = 14
 
 /** The most interests the incoming list returns; the rest wait behind it. */
 export const INCOMING_LIMIT = 100
-
-/**
- * Whether a booker counts as verified for auto-accept (PRD §6.3): professionally verified, the
- * tier M7 awards. Until M7 nobody holds it, so auto-accept stays dormant rather than firing for
- * unverified bookers — wired, flagged, and safe.
- */
-export function isVerifiedBooker(tier: "phone" | "id" | "professional") {
-  return tier === "professional"
-}
 
 /**
  * Accepts a pending interest: marks it and creates the match, its conversation and the two
@@ -101,16 +93,12 @@ export async function recordInterest(
     .returning({ id: schema.interests.id })
   if (!created) return { interestId: null, matchId: null, conversationId: null }
 
-  const [parties] = await tx
-    .select({
-      autoAccept: schema.talentProfiles.autoAcceptVerified,
-      tier: schema.bookerProfiles.verificationTier,
-    })
+  const [talent] = await tx
+    .select({ autoAccept: schema.talentProfiles.autoAcceptVerified })
     .from(schema.talentProfiles)
-    .innerJoin(schema.bookerProfiles, eq(schema.bookerProfiles.userId, input.bookerId))
     .where(eq(schema.talentProfiles.userId, input.talentId))
     .limit(1)
-  if (parties?.autoAccept && isVerifiedBooker(parties.tier)) {
+  if (talent?.autoAccept && await hasProfessionalApproval(tx, input.bookerId)) {
     const opened = await acceptRow(tx, { ...input, id: created.id }, now)
     return { interestId: created.id, ...opened }
   }
@@ -145,7 +133,7 @@ export async function listIncoming(db: Db, talentId: string, now: Date = new Dat
       expiresAt: schema.interests.expiresAt,
       vertical: schema.bookerProfiles.vertical,
       companyName: schema.bookerProfiles.companyName,
-      verificationTier: schema.bookerProfiles.verificationTier,
+      verificationTier: effectiveBookerTier(db),
       roleId: schema.roles.id,
       roleName: schema.roles.name,
       projectName: schema.projects.name,

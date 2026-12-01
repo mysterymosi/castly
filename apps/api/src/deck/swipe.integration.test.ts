@@ -33,6 +33,38 @@ async function entries(shortlistId: string) {
 describe("deck.swipe", () => {
   afterEach(cleanupDeckFixtures)
 
+  it("requires active professional approval for interest and still allows pass and save", async () => {
+    const w = await world()
+    const passed = await liveTalent(w, "verification-pass")
+    const saved = await liveTalent(w, "verification-save")
+    const liked = await liveTalent(w, "verification-interest")
+    const { userId, api } = await booker(w, "swipe-verification")
+    const verification = eq(schema.verifications.userId, userId)
+    // Historical profile metadata alone does not grant access.
+    await db.update(schema.bookerProfiles).set({ verificationTier: "professional" })
+      .where(eq(schema.bookerProfiles.userId, userId))
+    await db.update(schema.verifications).set({ status: "pending" }).where(verification)
+    const { sessionId, at } = await served(api, { filters: w.filters })
+    const interest = { sessionId, position: at(liked), direction: "interest" } as const
+    const denied = { code: "FORBIDDEN", message: "Professional verification is required" }
+    await expect(api.deck.swipe(interest)).rejects.toMatchObject(denied)
+    await db.update(schema.verifications).set({ status: "rejected" }).where(verification)
+    await expect(api.deck.swipe(interest)).rejects.toMatchObject(denied)
+    await db.update(schema.verifications).set({ status: "approved", expiresAt: new Date(0) }).where(verification)
+    await expect(api.deck.swipe(interest)).rejects.toMatchObject(denied)
+    expect(await db.select().from(schema.interests).where(eq(schema.interests.bookerId, userId))).toEqual([])
+    expect((await api.shortlist.list()).shortlists).toEqual([])
+    await expect(api.deck.swipe({ sessionId, position: at(passed), direction: "pass" }))
+      .resolves.toMatchObject({ shortlistId: null })
+    await expect(api.deck.swipe({ sessionId, position: at(saved), direction: "save" }))
+      .resolves.toMatchObject({ shortlistId: expect.any(String) })
+
+    await db.update(schema.verifications).set({ expiresAt: null }).where(verification)
+    await expect(api.deck.swipe(interest)).resolves.toMatchObject({ shortlistId: expect.any(String) })
+    const sent = await db.select().from(schema.interests).where(eq(schema.interests.bookerId, userId))
+    expect(sent).toMatchObject([{ talentId: liked, status: "pending" }])
+  })
+
   it("puts a right-swiped talent on the active role's shortlist", async () => {
     const w = await world()
     const tunde = await liveTalent(w, "tunde")

@@ -108,11 +108,15 @@ export function useDeckSession(enabled: boolean, roleId: string | null) {
   const swipe = useCallback(
     (card: DeckQueuedCard, direction: DeckSwipeDirection) => {
       if (!sessionId) return Promise.resolve()
-      setSwipes((s) => ({ sessionId, count: (s && s.sessionId === sessionId ? s.count : 0) + 1 }))
+      const incrementSwipes = () => {
+        setSwipes((s) => ({ sessionId, count: (s && s.sessionId === sessionId ? s.count : 0) + 1 }))
+      }
+      if (direction !== "interest") incrementSwipes()
       return inOrder(async () => {
         const result = deckSwipeResultSchema.parse(
           await trpc.deck.swipe.mutate({ sessionId, position: card.position, direction }),
         )
+        if (direction === "interest") incrementSwipes()
         setProgress({ sessionId, goal: result.goal, undosLeft: result.undosLeft })
         if (direction !== "pass") shortlistsChanged()
       })

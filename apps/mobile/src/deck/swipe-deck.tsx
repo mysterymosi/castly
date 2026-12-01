@@ -70,8 +70,15 @@ type Motion = { x: SharedValue<number>; y: SharedValue<number> }
 
 type Props = {
   cards: DeckCardData[]
-  /** Called once a card has left the screen. M5 5.9 records the swipe here. */
+  /** Called once a card has left the screen. */
   onDecision: (decision: DeckDecision, card: DeckCardData) => void
+  /**
+   * Whether an interested swipe may leave the screen. When true it exits at once like pass and
+   * save, and the screen records it in the background. When false the card springs back and
+   * `onInterestBlocked` runs.
+   */
+  interestAllowed: boolean
+  onInterestBlocked: (card: DeckCardData) => void
   onShare: (card: DeckCardData) => void
   onRestart: () => void
   /** Called as the booker nears the last loaded card; the session loads its next page. */
@@ -107,6 +114,8 @@ type Props = {
 export function SwipeDeck({
   cards,
   onDecision,
+  interestAllowed,
+  onInterestBlocked,
   onShare,
   onRestart,
   onNearEnd,
@@ -120,7 +129,7 @@ export function SwipeDeck({
     null
   )
   const [index, setIndex] = useState(0)
-  const exiting = useRef(false)
+  const exiting = useSharedValue(false)
   // One offset per card (cheap: two numbers each), kept for the life of the deck: a page that
   // arrives mid-swipe adds offsets for its cards and never replaces the moving one.
   const [motionStore] = useState(() => new Map<string, Motion>())
@@ -148,9 +157,9 @@ export function SwipeDeck({
   const top = current ? (motions.get(cardId(current)) ?? null) : null
 
   useEffect(() => {
-    exiting.current = false
+    exiting.set(false)
     scrollMomentum.set(false)
-  }, [index, scrollMomentum])
+  }, [exiting, index, scrollMomentum])
 
   useEffect(() => {
     if (cards.length - index <= NEAR_END) onNearEnd?.()
@@ -207,29 +216,32 @@ export function SwipeDeck({
     [cards, index, onDecision]
   )
 
+  const blockInterest = useCallback(() => {
+    if (current) onInterestBlocked(current)
+  }, [current, onInterestBlocked])
+
   /** Buttons and accessibility actions: the same exit as a swipe, without a finger. */
   const exit = useCallback(
     (decision: DeckDecision) => {
-      if (!top || exiting.current) return
-      exiting.current = true
+      if (!top || exiting.get()) return
+      if (decision === "interested" && !interestAllowed) {
+        blockInterest()
+        return
+      }
+      exiting.set(true)
       haptics.tap()
       const timing = { duration: reduceMotion ? 120 : 240, easing: EASE_OUT }
       const done = (finished?: boolean) => {
         "worklet"
         if (finished) scheduleOnRN(advance, decision)
       }
-      if (decision === "save")
+      if (decision === "save") {
         top.y.set(withTiming(-height * 1.2, timing, done))
-      else
-        top.x.set(
-          withTiming(
-            (decision === "interested" ? 1 : -1) * offscreen,
-            timing,
-            done
-          )
-        )
+      } else {
+        top.x.set(withTiming((decision === "interested" ? 1 : -1) * offscreen, timing, done))
+      }
     },
-    [top, reduceMotion, height, offscreen, advance]
+    [top, exiting, interestAllowed, blockInterest, reduceMotion, height, offscreen, advance]
   )
 
   function onLayout(event: LayoutChangeEvent) {
@@ -262,6 +274,9 @@ export function SwipeDeck({
                   chrome={chrome}
                   reduceMotion={reduceMotion}
                   offscreen={offscreen}
+                  exiting={exiting}
+                  interestAllowed={interestAllowed}
+                  onInterestBlocked={blockInterest}
                   onCommit={advance}
                   scrollMomentum={scrollMomentum}
                   onShare={() => onShare(card)}
@@ -306,6 +321,9 @@ function DeckSlot({
   chrome,
   reduceMotion,
   offscreen,
+  exiting,
+  interestAllowed,
+  onInterestBlocked,
   scrollMomentum,
   onCommit,
   onShare,
@@ -324,6 +342,9 @@ function DeckSlot({
   chrome: DeckChrome
   reduceMotion: boolean
   offscreen: number
+  exiting: SharedValue<boolean>
+  interestAllowed: boolean
+  onInterestBlocked: () => void
   scrollMomentum: SharedValue<boolean>
   /** Called once a swiped card has left the screen. */
   onCommit: (decision: DeckDecision) => void
@@ -344,18 +365,21 @@ function DeckSlot({
         .activeOffsetX([-15, 15])
         .failOffsetY([-10, 10])
         .onTouchesDown((_event, manager) => {
-          if (scrollMomentum.get()) manager.fail()
+          if (scrollMomentum.get() || exiting.get()) manager.fail()
         })
         .onUpdate((event) => {
-          motion.x.set(event.translationX)
+          if (!exiting.get()) motion.x.set(event.translationX)
         })
         .onEnd((event) => {
+          if (exiting.get()) return
           const flick = Math.abs(event.velocityX) > FLICK_VELOCITY
           const far = Math.abs(event.translationX) > width * COMMIT_FRACTION
           const direction = Math.sign(
             flick ? event.velocityX : event.translationX
           )
-          if ((flick || far) && direction !== 0) {
+          const committed = flick || far
+          if (committed && direction !== 0 && (direction < 0 || interestAllowed)) {
+            exiting.set(true)
             scheduleOnRN(haptics.tap)
             motion.x.set(
               withSpring(
@@ -368,10 +392,7 @@ function DeckSlot({
                 },
                 (finished) => {
                   if (finished)
-                    scheduleOnRN(
-                      onCommit,
-                      direction > 0 ? "interested" : "pass"
-                    )
+                    scheduleOnRN(onCommit, direction > 0 ? "interested" : "pass")
                 }
               )
             )
@@ -383,9 +404,11 @@ function DeckSlot({
                 velocity: event.velocityX,
               })
             )
+            // Not verified: the card comes home and the screen offers verification.
+            if (committed && direction > 0) scheduleOnRN(onInterestBlocked)
           }
         }),
-    [isTop, motion, width, offscreen, onCommit, scrollMomentum]
+    [isTop, motion, width, offscreen, exiting, interestAllowed, onInterestBlocked, onCommit, scrollMomentum]
   )
   const scrollGesture = useMemo(
     () => Gesture.Native().requireExternalGestureToFail(pan),
