@@ -234,7 +234,7 @@ describe("booker profile", () => {
     const cac = (userId: string, providerRef: string | null) => db.insert(schema.verifications).values({
       userId, tier: "professional", provider: "cac", providerRef,
     })
-    // Two people at one company can share a registration number; the same person cannot repeat it.
+    // Two people can share a registration number. One person can queue it only once at a time.
     await cac(first, "rc-777001")
     await cac(second, "rc-777001")
     await expect(cac(first, "rc-777001")).rejects.toMatchObject({ cause: { code: "23505" } })

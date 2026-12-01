@@ -54,6 +54,8 @@ const bookerCode = {
   unknown_category: "BAD_REQUEST",
   shortlist_not_found: "NOT_FOUND",
   not_on_shortlist: "BAD_REQUEST",
+  work_email_unavailable: "PRECONDITION_FAILED",
+  verification_already_pending: "CONFLICT",
 } as const
 
 const deckCode = {
@@ -79,6 +81,9 @@ const interestCode = {
 const adminCode = {
   booker_not_found: "NOT_FOUND",
   invalid_ranking_setting: "BAD_REQUEST",
+  verification_not_pending: "CONFLICT",
+  verification_self_review: "PRECONDITION_FAILED",
+  verification_manual_decision: "BAD_REQUEST",
 } as const
 
 const projectCode = {

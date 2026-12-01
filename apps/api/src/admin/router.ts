@@ -7,13 +7,18 @@ import {
   adminDeckRunSchema,
   adminDeckSessionInput,
   adminDeckSessionSchema,
+  healthSchema,
+  professionalQueueInput,
+  professionalQueueSchema,
   rankingSettingsSchema,
   rankingSettingUpdateInput,
+  reviewProfessionalVerificationInput,
   updateVerticalWeightInput,
   verticalWeightsStateSchema,
 } from "@workspace/schema"
 
 import { listVerticalWeights, setVerticalWeight } from "../booker/vertical-weights.js"
+import { listProfessionalVerifications, reviewProfessionalVerification } from "../booker/professional-review.js"
 import { callProcedure } from "../trpc/errors.js"
 import { inspectorBooker, inspectSession, runInspectorDeck, searchBookers } from "./deck-inspector.js"
 import { listRankingSettings, updateRankingSetting } from "./ranking-settings.js"
@@ -21,6 +26,17 @@ import { adminProcedure, router } from "../trpc/trpc.js"
 
 /** Ops console procedures. Every one is behind `adminProcedure` (the `user_modes` admin row). */
 export const adminRouter = router({
+  verification: router({
+    queue: adminProcedure
+      .input(professionalQueueInput)
+      .output(professionalQueueSchema)
+      .query(({ ctx, input }) => callProcedure(() => listProfessionalVerifications(ctx.db, input.page))),
+    review: adminProcedure
+      .input(reviewProfessionalVerificationInput)
+      .output(healthSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => reviewProfessionalVerification(ctx.db, ctx.userId, input))),
+  }),
+
   /** Booker vertical → category cold-start weights (PRD §7.9), editable without a deploy. */
   verticalWeights: router({
     list: adminProcedure.output(verticalWeightsStateSchema).query(({ ctx }) => {

@@ -44,6 +44,8 @@ Never charge for any tier.
 
 **Acceptance.** Admin can approve a CAC or production-history submission; the booker can then swipe right. Median queue SLA timer is visible in admin.
 
+**Status.** Bookers can submit free from Discover or Account using a CAC registration number, their verified email domain, or a public IMDb or YouTube credit. The admin Verification page opens professional submissions oldest first, provides an approval or rejection action, and shows a live median wait across the queue. Bookers see how to correct a mismatched name. A third mismatch moves the submission into manual review. Migration `0024` records the submitted name and decision, and keeps each attempt in the review history.
+
 ### 7.4 Talent ID verification (optional)
 
 Smile ID RN SDK. Modest ranking lift on `quality_score` / badge only. Three attempts then manual.

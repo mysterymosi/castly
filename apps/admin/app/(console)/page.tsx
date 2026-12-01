@@ -2,6 +2,11 @@ import Link from "next/link"
 
 const tools = [
   {
+    href: "/verification",
+    title: "Booker verification",
+    body: "Review professional submissions and track how long bookers have been waiting.",
+  },
+  {
     href: "/deck",
     title: "Deck inspector",
     body: "Run a booker's deck without touching it, or open one of their sessions, and see why each card ranked where it did.",

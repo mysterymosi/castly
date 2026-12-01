@@ -1,14 +1,11 @@
 import { BottomSheet, RNHostView } from "@expo/ui"
-import { useMutation } from "@tanstack/react-query"
 import type { BookerProfileState } from "@workspace/schema"
+import { router } from "expo-router"
 import { useWindowDimensions, View } from "react-native"
 
-import { errorMessage } from "@/auth/session-provider"
 import { Button } from "@/components/ui/button"
-import { InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
-import { queryClient, trpcQuery } from "@/trpc/query-client"
 
 export function VerificationSheet({
   open,
@@ -21,23 +18,17 @@ export function VerificationSheet({
 }) {
   const { color } = useTokens()
   const { width } = useWindowDimensions()
-  const request = useMutation(
-    trpcQuery.booker.submitVerification.mutationOptions({
-      onSuccess: (data) => queryClient.setQueryData(trpcQuery.booker.getProfile.queryKey(), data),
-    })
-  )
   const approved = profile?.verificationTier === "professional"
-  const pending = profile?.professionalVerificationPending === true
 
-  function close() {
-    request.reset()
+  function continueToVerification() {
     onClose()
+    router.push("/booker-verification")
   }
 
   return (
     <BottomSheet
       isPresented={open}
-      onDismiss={close}
+      onDismiss={onClose}
       containerColor={color.surface}
       contentPadding={0}
     >
@@ -47,22 +38,16 @@ export function VerificationSheet({
           style={{ width, backgroundColor: color.surface }}
         >
           <Text variant="title">
-            {approved ? "Verification approved" : pending ? "Verification requested" : "Verify your booker profile"}
+            {approved ? "Verification approved" : "Verify your booker profile"}
           </Text>
           <Text variant="body" tone="muted">
             {approved
               ? "You can now express interest in talent."
-              : pending
-                ? "You can express interest once your verification is approved."
-                : "Request professional verification to express interest in talent."}
+              : "You can express interest once your professional verification is approved."}
           </Text>
-          {request.error ? (
-            <InlineError message={errorMessage(request.error, "Could not request verification")} />
-          ) : null}
           <Button
-            label={approved || pending ? "Done" : "Request verification"}
-            loading={request.isPending}
-            onPress={approved || pending ? close : () => request.mutate()}
+            label={approved ? "Done" : "Continue to verification"}
+            onPress={approved ? onClose : continueToVerification}
           />
         </View>
       </RNHostView>

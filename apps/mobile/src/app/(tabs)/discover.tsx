@@ -5,7 +5,7 @@ import {
   type DeckCard,
   type DeckQueuedCard,
 } from "@workspace/schema"
-import { router, useLocalSearchParams } from "expo-router"
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, Share, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -60,6 +60,9 @@ export default function DiscoverScreen() {
   const hasProfile = !!profileQuery.data?.profile
   const profile = profileQuery.data?.profile ?? null
   const { refetch: refreshProfile } = profileQuery
+  useFocusEffect(useCallback(() => {
+    if (isBooker) void refreshProfile()
+  }, [isBooker, refreshProfile]))
   const deck = useDeckSession(isBooker && hasProfile, roleId)
   const deckRef = useRef<SwipeDeckHandle>(null)
   const [undoing, setUndoing] = useState(false)

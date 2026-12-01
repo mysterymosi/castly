@@ -57,13 +57,7 @@ export async function recordSignup(
           status: "approved",
           reviewedAt: input.phoneConfirmedAt,
         })
-        .onConflictDoNothing({
-          target: [
-            verifications.userId,
-            verifications.provider,
-            verifications.providerRef,
-          ],
-        })
+        .onConflictDoNothing()
     }
   })
 }

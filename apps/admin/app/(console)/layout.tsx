@@ -4,6 +4,7 @@ import { signOut } from "@/app/sign-in/actions"
 import { requireAdmin } from "@/lib/auth"
 
 const nav = [
+  { href: "/verification", label: "Verification" },
   { href: "/deck", label: "Deck inspector" },
   { href: "/ranking", label: "Ranking settings" },
 ]
