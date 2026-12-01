@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm"
+import { eq, sql } from "drizzle-orm"
 import { schema, type Db } from "@workspace/db"
 
-const { userModes, users } = schema
+const { userModes, users, verifications } = schema
 
 export async function findUserByEmail(db: Db, email: string) {
   const [user] = await db
@@ -14,27 +14,52 @@ export async function findUserByEmail(db: Db, email: string) {
 
 export async function recordSignup(
   db: Db,
-  input: { id: string; email: string; dateOfBirth?: string },
+  input: {
+    id: string
+    email: string
+    dateOfBirth?: string
+    phoneConfirmedAt?: Date
+  }
 ) {
-  const existing = await findUserByEmail(db, input.email)
   // A birthday is stored once. Sign-in omits it, and a later sign-up must not replace it.
-  const dateOfBirth = existing?.dateOfBirth ? undefined : input.dateOfBirth
-  await db
-    .insert(users)
-    .values({
-      id: input.id,
-      email: input.email,
-      dateOfBirth,
-      lastActiveAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: users.id,
-      set: {
+  const { dateOfBirth } = input
+  const lastActiveAt = new Date()
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(users)
+      .values({
+        id: input.id,
         email: input.email,
-        lastActiveAt: new Date(),
-        ...(dateOfBirth ? { dateOfBirth } : {}),
-      },
-    })
+        dateOfBirth,
+        lastActiveAt,
+      })
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          email: input.email,
+          lastActiveAt,
+          ...(dateOfBirth
+            ? {
+                dateOfBirth: sql`coalesce(${users.dateOfBirth}, ${dateOfBirth})`,
+              }
+            : {}),
+        },
+      })
+
+    if (input.phoneConfirmedAt) {
+      await tx
+        .insert(verifications)
+        .values({
+          userId: input.id,
+          tier: "phone",
+          provider: "supabase_phone_otp",
+          providerRef: input.id,
+          status: "approved",
+          reviewedAt: input.phoneConfirmedAt,
+        })
+        .onConflictDoNothing()
+    }
+  })
 }
 
 export async function listModes(db: Db, userId: string) {

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query"
+import { TRPCClientError } from "@trpc/client"
 import {
   bookerProfileStateSchema,
   type DeckCard,
   type DeckQueuedCard,
 } from "@workspace/schema"
-import { router, useLocalSearchParams } from "expo-router"
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, Share, StyleSheet, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -12,12 +13,14 @@ import { SafeAreaView } from "react-native-screens/experimental"
 
 import { errorMessage, useSession } from "@/auth/session-provider"
 import { EnableBooker, FinishBookerProfile } from "@/booker/booker-gate"
+import { VerificationSheet } from "@/booker/verification-sheet"
 import { IconButton } from "@/components/ui/icon-button"
 import { ProgressBar } from "@/components/ui/progress-bar"
 import { Screen } from "@/components/ui/screen"
 import { ErrorState, LoadingState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { DataSaverOffer } from "@/deck/data-saver-controls"
+import { cardId } from "@/deck/deck-card"
 import { DeckSettingsSheet } from "@/deck/deck-settings-sheet"
 import {
   SwipeDeck,
@@ -37,12 +40,6 @@ const SITE_URL = (
 /** Space around the card: from the screen edges, and above the tab bar. */
 const CARD_GUTTER = 8
 
-const DIRECTION = {
-  pass: "pass",
-  interested: "interest",
-  save: "save",
-} as const
-
 /**
  * The booker deck (M5): a ranked session from `deck.start`, served a page at a time by
  * `deck.next`. Opened from a role (`?roleId=&roleName=`), it casts for that role: right-swipes
@@ -61,9 +58,21 @@ export default function DiscoverScreen() {
     })
   )
   const hasProfile = !!profileQuery.data?.profile
+  const profile = profileQuery.data?.profile ?? null
+  const { refetch: refreshProfile } = profileQuery
+  useFocusEffect(useCallback(() => {
+    if (isBooker) void refreshProfile()
+  }, [isBooker, refreshProfile]))
   const deck = useDeckSession(isBooker && hasProfile, roleId)
   const deckRef = useRef<SwipeDeckHandle>(null)
   const [undoing, setUndoing] = useState(false)
+  // Interests sent optimistically and not yet confirmed. Undo waits for them, so it never
+  // rewinds past a card whose interest is still in flight.
+  const [interestsInFlight, setInterestsInFlight] = useState(0)
+  // The card most recently swiped away. A failed interest brings its card back only while it is
+  // still the latest, so a rollback never replays cards decided after it.
+  const lastDecided = useRef<string | null>(null)
+  const [verificationOpen, setVerificationOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [screenHeight, setScreenHeight] = useState(0)
   // The safe frame inside the screen; its bottom gap is the tab bar and home indicator. Kept raw
@@ -79,9 +88,47 @@ export default function DiscoverScreen() {
   const dataSaver = useDataSaver()
 
   const { swipe } = deck
+  const interestPending = interestsInFlight > 0
+  // The server enforces approval. The client only decides whether to let the card fly off at
+  // once or keep it and open the verification sheet.
+  const interestAllowed = profile?.verificationTier === "professional"
+  const promptVerification = useCallback(() => {
+    setVerificationOpen(true)
+    void refreshProfile()
+  }, [refreshProfile])
   const onDecision = useCallback(
     (decision: DeckDecision, card: DeckCard) => {
-      swipe(card as DeckQueuedCard, DIRECTION[decision]).catch(
+      const talentId = cardId(card)
+      lastDecided.current = talentId
+      if (decision === "interested") {
+        // Optimistic: the card has already left. If the server refuses, put it back on top.
+        setInterestsInFlight((n) => n + 1)
+        swipe(card as DeckQueuedCard, "interest")
+          .catch((error: unknown) => {
+            const restored = lastDecided.current === talentId
+            if (restored) {
+              lastDecided.current = null
+              deckRef.current?.stepBackTo(talentId)
+            }
+            if (error instanceof TRPCClientError && error.data?.verificationRequired === true) {
+              promptVerification()
+              return
+            }
+            haptics.error()
+            Alert.alert(
+              "Interest wasn't sent",
+              errorMessage(
+                error,
+                restored
+                  ? "Check your connection and try again."
+                  : "Check your connection, then find them again in the deck."
+              )
+            )
+          })
+          .finally(() => setInterestsInFlight((n) => n - 1))
+        return
+      }
+      swipe(card as DeckQueuedCard, decision).catch(
         (error: unknown) => {
           haptics.error()
           Alert.alert(
@@ -94,7 +141,7 @@ export default function DiscoverScreen() {
         }
       )
     },
-    [swipe]
+    [swipe, promptVerification]
   )
   const onShare = useCallback((card: DeckCard) => {
     const { displayName, slug } = card.talent.profile
@@ -104,10 +151,11 @@ export default function DiscoverScreen() {
   }, [])
 
   async function undo() {
-    if (undoing) return
+    if (undoing || interestPending) return
     setUndoing(true)
     try {
       const talentId = await deck.undo()
+      lastDecided.current = null
       haptics.tap()
       deckRef.current?.stepBackTo(talentId)
     } catch (error) {
@@ -207,7 +255,7 @@ export default function DiscoverScreen() {
                 ? "Undo last swipe"
                 : `Undo last swipe, ${deck.undosLeft} left this session`
             }
-            disabled={!deck.canUndo || undoing}
+            disabled={!deck.canUndo || undoing || interestPending}
             onPress={() => void undo()}
           />
           {/* PRD §7.1.3: data saver is one tap from the deck, never only in settings. */}
@@ -274,6 +322,8 @@ export default function DiscoverScreen() {
             }
             onNearEnd={deck.loadMore}
             onDecision={onDecision}
+            interestAllowed={interestAllowed}
+            onInterestBlocked={promptVerification}
             onShare={onShare}
             onRestart={deck.restart}
             // The card sits clear of the header and the tab bar: nothing is laid over it.
@@ -291,6 +341,11 @@ export default function DiscoverScreen() {
           setSettingsOpen(false)
           router.setParams({ roleId: "", roleName: "" })
         }}
+      />
+      <VerificationSheet
+        open={verificationOpen}
+        onClose={() => setVerificationOpen(false)}
+        profile={profile}
       />
     </View>
   )

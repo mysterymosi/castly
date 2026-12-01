@@ -87,7 +87,7 @@ export async function world() {
 
 export type World = Awaited<ReturnType<typeof world>>
 
-/** A booker with a finished profile in the world's city. */
+/** A verified booker with a finished profile in the world's city. */
 export async function booker(
   w: World,
   label: string,
@@ -101,6 +101,12 @@ export async function booker(
     companyName: null,
     cityId: w.cityId,
     typicalProjectTypes: ["film"],
+  })
+  await db.insert(schema.verifications).values({
+    userId,
+    tier: "professional",
+    provider: "production_history",
+    status: "approved",
   })
   return { userId, api }
 }

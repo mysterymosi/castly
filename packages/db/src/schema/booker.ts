@@ -92,8 +92,8 @@ export const bookerProfiles = pgTable(
       .default(sql`'{}'::project_type[]`),
     verificationTier: verificationTier("verification_tier").notNull().default("phone"),
     /**
-     * When the booker asked to be verified (`booker.submitVerification`, a stub until M7).
-     * M7's `verifications` rows replace this as the source of truth.
+     * First request timestamp, still returned to older clients. Verification outcomes are in
+     * `verifications`.
      */
     verificationRequestedAt: timestamptz("verification_requested_at"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),

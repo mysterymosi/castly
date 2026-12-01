@@ -1,4 +1,4 @@
-# Discover deck smoke flow (M5 5.1). Needs a signed-in booker with a finished booker profile and
+# Discover deck smoke flow (M5 5.1). Needs a signed-in, professionally verified booker and
 # at least five live talents (`pnpm --filter api seed:deck -- <donor-email>`). Cards are matched
 # by deck position (`deck-card-N`), not names, so it works whatever talents are live.
 #   maestro test apps/mobile/.maestro/discover-deck.yaml

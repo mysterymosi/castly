@@ -1,9 +1,12 @@
 import { initTRPC, TRPCError } from "@trpc/server"
 
 import { listModes } from "../auth/users.js"
+import { hasProfessionalApproval } from "../booker/verification.js"
 import type { Context } from "./context.js"
 import { zodErrorShape } from "./error-shape.js"
 import { logApiEvent } from "./log.js"
+
+class ProfessionalVerificationRequired extends Error {}
 
 const t = initTRPC.context<Context>().create({
   isDev: process.env.NODE_ENV !== "production",
@@ -13,6 +16,7 @@ const t = initTRPC.context<Context>().create({
       data: {
         ...shape.data,
         zodError: zodErrorShape(error.cause),
+        verificationRequired: error.cause instanceof ProfessionalVerificationRequired,
       },
     }
   },
@@ -94,9 +98,18 @@ export const publicProcedure = t.procedure.use(requestLogMiddleware)
 export const authedProcedure = publicProcedure.use(authedMiddleware)
 export const talentProcedure = authedProcedure.use(requireMode("talent"))
 export const bookerProcedure = authedProcedure.use(requireMode("booker"))
-/**
- * Stub for M7 (Smile ID / professional verification). Same gate as `booker` until
- * verification status is enforced server-side.
- */
-export const verifiedBookerProcedure = bookerProcedure
+export async function requireProfessionalVerification(ctx: Pick<Context, "db"> & { userId: string }) {
+  if (await hasProfessionalApproval(ctx.db, ctx.userId)) return
+  const message = "Professional verification is required"
+  throw new TRPCError({
+    code: "FORBIDDEN",
+    message,
+    cause: new ProfessionalVerificationRequired(message),
+  })
+}
+
+export const verifiedBookerProcedure = bookerProcedure.use(async ({ ctx, next }) => {
+  await requireProfessionalVerification(ctx)
+  return next()
+})
 export const adminProcedure = authedProcedure.use(requireMode("admin"))

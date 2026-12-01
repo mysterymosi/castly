@@ -86,6 +86,7 @@ const authRouter = router({
         await recordSignup(ctx.db, {
           id: session.userId,
           email: input.email,
+          ...(session.phoneConfirmedAt ? { phoneConfirmedAt: session.phoneConfirmedAt } : {}),
           ...(input.dateOfBirth ? { dateOfBirth: input.dateOfBirth } : {}),
         })
         return {

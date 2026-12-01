@@ -14,10 +14,12 @@ type MessageRow = typeof schema.messages.$inferSelect
  * The caller's place in a conversation. A stranger and a missing conversation look the same —
  * "not found" — so ids can't be probed for which chats exist.
  */
-async function requireParticipant(db: Db, userId: string, conversationId: string) {
+export async function requireParticipant(db: Db, userId: string, conversationId: string) {
   const [row] = await db
-    .select({ userId: schema.conversationParticipants.userId })
+    .select({ bookerId: schema.matches.bookerId })
     .from(schema.conversationParticipants)
+    .innerJoin(schema.conversations, eq(schema.conversations.id, schema.conversationParticipants.conversationId))
+    .innerJoin(schema.matches, eq(schema.matches.id, schema.conversations.matchId))
     .where(
       and(
         eq(schema.conversationParticipants.conversationId, conversationId),
@@ -26,6 +28,7 @@ async function requireParticipant(db: Db, userId: string, conversationId: string
     )
     .limit(1)
   if (!row) throw new MessageError("Conversation not found", "conversation_not_found")
+  return row
 }
 
 function toMessage(row: MessageRow, media: MediaRow | null): Message {
@@ -83,9 +86,9 @@ async function requireUsableMedia(db: Db, userId: string, input: MessageSendInpu
 }
 
 /**
- * `message.send`: validates, stores, and returns the message. Realtime then streams the stored
- * row to the other participant (TECH_SPEC §13) — the write goes through here so validation, and
- * moderation and notification fan-out, always run server-side.
+ * Validates, stores, and returns the message, then queues the notification. Realtime streams the
+ * stored row to the other participant. Membership is checked here as well as in the router's
+ * verification middleware, so any caller of this function gets the same authorization.
  *
  * Idempotent on `clientId`: a repeat returns the message already stored. Sending also marks the
  * conversation read for the sender up to that message.

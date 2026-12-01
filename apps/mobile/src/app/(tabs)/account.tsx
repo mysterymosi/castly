@@ -138,14 +138,24 @@ export default function AccountScreen() {
         </View>
         {error ? <InlineError message={error} /> : null}
         {activeMode === "booker" && me.modes.includes("booker") ? (
-          <Button
-            label="Booker profile"
-            variant="secondary"
-            size="md"
-            icon="arrow-right"
-            iconPosition="right"
-            onPress={() => router.push("/booker-setup")}
-          />
+          <>
+            <Button
+              label="Booker profile"
+              variant="secondary"
+              size="md"
+              icon="arrow-right"
+              iconPosition="right"
+              onPress={() => router.push("/booker-setup")}
+            />
+            <Button
+              label="Professional verification"
+              variant="secondary"
+              size="md"
+              icon="arrow-right"
+              iconPosition="right"
+              onPress={() => router.push("/booker-verification")}
+            />
+          </>
         ) : null}
       </View>
 

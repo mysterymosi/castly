@@ -72,13 +72,6 @@ async function pgCode(work: Promise<unknown>) {
   return undefined
 }
 
-async function verify(bookerId: string) {
-  await db
-    .update(schema.bookerProfiles)
-    .set({ verificationTier: "professional" })
-    .where(eq(schema.bookerProfiles.userId, bookerId))
-}
-
 async function lapse(interestId: string) {
   await db
     .update(schema.interests)
@@ -110,7 +103,7 @@ describe("a right-swipe sends an interest", () => {
     expect(incoming.interests[0]).toMatchObject({
       id: row!.id,
       headline: "A casting director is interested in you for Lagos Nights",
-      booker: { vertical: "casting_director", verificationTier: "phone" },
+      booker: { vertical: "casting_director", verificationTier: "professional" },
       role: { id: roleId, name: "Lead", projectName: "Lagos Nights" },
     })
   })
@@ -338,11 +331,10 @@ describe("expiry", () => {
 describe("auto-accept", () => {
   afterEach(cleanupDeckFixtures)
 
-  async function swipeAt(w: World, bookerLabel: string, opts: { verified: boolean; autoAccept: boolean }) {
+  async function swipeAt(w: World, bookerLabel: string, autoAccept: boolean) {
     const t = await talent(w, `${bookerLabel}-talent`)
     const b = await booker(w, bookerLabel)
-    if (opts.verified) await verify(b.userId)
-    if (opts.autoAccept) await t.api.interest.setAutoAccept({ enabled: true })
+    if (autoAccept) await t.api.interest.setAutoAccept({ enabled: true })
     const { sessionId, at } = await served(b.api, { filters: w.filters })
     const result = await b.api.deck.swipe({ sessionId, position: at(t.userId), direction: "interest" })
     return { t, b, result }
@@ -350,7 +342,7 @@ describe("auto-accept", () => {
 
   it("matches at once when the talent opted in and the booker is verified", async () => {
     const w = await world()
-    const { t, b, result } = await swipeAt(w, "auto-yes", { verified: true, autoAccept: true })
+    const { t, b, result } = await swipeAt(w, "auto-yes", true)
 
     const [match] = await matchesFor(t.userId)
     expect(match).toMatchObject({ bookerId: b.userId })
@@ -361,16 +353,12 @@ describe("auto-accept", () => {
     expect((await t.api.interest.listIncoming()).interests).toEqual([])
   })
 
-  it("leaves it pending for an unverified booker, or when the talent has not opted in", async () => {
+  it("leaves it pending when the talent has not opted in", async () => {
     const w = await world()
-    const unverified = await swipeAt(w, "auto-unverified", { verified: false, autoAccept: true })
-    const optedOut = await swipeAt(w, "auto-off", { verified: true, autoAccept: false })
-
-    for (const { t, result } of [unverified, optedOut]) {
-      expect(result.matchId).toBeNull()
-      expect((await interestsFor(t.userId))[0]).toMatchObject({ status: "pending" })
-      expect(await matchesFor(t.userId)).toEqual([])
-    }
+    const { t, result } = await swipeAt(w, "auto-off", false)
+    expect(result.matchId).toBeNull()
+    expect((await interestsFor(t.userId))[0]).toMatchObject({ status: "pending" })
+    expect(await matchesFor(t.userId)).toEqual([])
   })
 
   it("is off by default, and a talent can turn it on and off", async () => {
@@ -498,7 +486,6 @@ describe("matches and conversations", () => {
     const w = await world()
     const t = await talent(w, "chat-auto-talent")
     const b = await booker(w, "chat-auto-booker")
-    await verify(b.userId)
     await t.api.interest.setAutoAccept({ enabled: true })
     const { sessionId, at } = await served(b.api, { filters: w.filters })
     const result = await b.api.deck.swipe({ sessionId, position: at(t.userId), direction: "interest" })

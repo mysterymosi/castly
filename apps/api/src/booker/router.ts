@@ -1,7 +1,13 @@
-import { bookerProfileStateSchema, updateBookerProfileInput } from "@workspace/schema"
+import {
+  bookerProfileStateSchema,
+  professionalVerificationStateSchema,
+  submitProfessionalVerificationInput,
+  updateBookerProfileInput,
+} from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router } from "../trpc/trpc.js"
+import { getProfessionalVerification, submitProfessionalVerification } from "./professional-review.js"
 import {
   getBookerProfileState,
   submitBookerVerification,
@@ -24,8 +30,18 @@ export const bookerRouter = router({
       return callProcedure(() => updateBookerProfile(ctx.db, ctx.userId, input))
     }),
 
-  /** Stub until M7: records the request; does not change `verification_tier`. */
+  /** Records a pending request. Reviews and approvals are handled separately. */
   submitVerification: bookerProcedure.output(bookerProfileStateSchema).mutation(({ ctx }) => {
     return callProcedure(() => submitBookerVerification(ctx.db, ctx.userId))
+  }),
+
+  professionalVerification: router({
+    status: bookerProcedure
+      .output(professionalVerificationStateSchema)
+      .query(({ ctx }) => callProcedure(() => getProfessionalVerification(ctx.db, ctx.userId))),
+    submit: bookerProcedure
+      .input(submitProfessionalVerificationInput)
+      .output(professionalVerificationStateSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => submitProfessionalVerification(ctx.db, ctx.userId, input))),
   }),
 })

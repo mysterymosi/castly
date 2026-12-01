@@ -12,7 +12,7 @@ import {
 } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
-import { bookerProcedure, router } from "../trpc/trpc.js"
+import { bookerProcedure, router, verifiedBookerProcedure } from "../trpc/trpc.js"
 import { ProjectError } from "./errors.js"
 import {
   archiveProject,
@@ -85,10 +85,9 @@ export const roleRouter = router({
     }),
 
   /**
-   * Publishing feeds the open-roles board and needs a professionally verified booker, so it
-   * stays closed until M7 (verification) and M9 (board) ship. No input path sets `is_published`.
+   * Publishing requires a professionally verified booker and opens with the M9 board.
    */
-  publish: bookerProcedure.input(roleIdInput).mutation(() => {
+  publish: verifiedBookerProcedure.input(roleIdInput).mutation(() => {
     return callProcedure(async () => {
       throw new ProjectError(
         "Publishing roles opens with the open-roles board",

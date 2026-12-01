@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 
 import { schema } from "@workspace/db"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { db } from "../db.js"
@@ -149,8 +149,104 @@ describe("booker profile", () => {
     const first = await api.booker.submitVerification()
     expect(first.profile?.verificationRequestedAt).toBeTruthy()
     expect(first.profile?.verificationTier).toBe("phone")
+    expect(first.profile?.professionalVerificationPending).toBe(true)
 
     const again = await api.booker.submitVerification()
     expect(again.profile?.verificationRequestedAt).toBe(first.profile?.verificationRequestedAt)
+    const rows = await db.select().from(schema.verifications).where(eq(schema.verifications.userId, userId))
+    expect(rows).toMatchObject([{ tier: "professional", status: "pending", provider: null, providerRef: null }])
+    expect(rows[0]?.createdAt.toISOString()).toBe(first.profile?.verificationRequestedAt)
+  })
+
+  it("does not re-queue approved or pending bookers, and re-queues with a fresh time after rejection", async () => {
+    const userId = await newUser("verification-resubmit")
+    const lagos = await createCity("Lagos")
+    const api = caller(userId)
+    await api.auth.enableMode({ mode: "booker" })
+    await api.booker.updateProfile({
+      vertical: "brand_or_agency", companyName: "Bright Ads", cityId: lagos, typicalProjectTypes: ["campaign"],
+    })
+    const professional = () => db.select().from(schema.verifications).where(and(
+      eq(schema.verifications.userId, userId), eq(schema.verifications.tier, "professional"),
+    ))
+    const first = await api.booker.submitVerification()
+    const [request] = await professional()
+    if (!request) throw new Error("expected a pending request")
+
+    // A method is selected, so the request no longer has a null provider; a repeat must not add a row.
+    await db.update(schema.verifications)
+      .set({ provider: "cac", providerRef: "rc-123456" })
+      .where(eq(schema.verifications.id, request.id))
+    await Promise.all([api.booker.submitVerification(), api.booker.submitVerification()])
+    expect(await professional()).toHaveLength(1)
+
+    // Approved bookers do not return to the queue.
+    await db.update(schema.verifications)
+      .set({ status: "approved", reviewedAt: new Date() })
+      .where(eq(schema.verifications.id, request.id))
+    const approved = await api.booker.submitVerification()
+    expect(approved.profile).toMatchObject({
+      verificationTier: "professional", professionalVerificationPending: false,
+    })
+    expect(await professional()).toHaveLength(1)
+
+    // After a rejection the booker can ask again; the new row is dated now, not at the first request.
+    await db.update(schema.verifications)
+      .set({ status: "rejected", reviewedAt: new Date() })
+      .where(eq(schema.verifications.id, request.id))
+    const retried = await api.booker.submitVerification()
+    expect(retried.profile?.verificationRequestedAt).toBe(first.profile?.verificationRequestedAt)
+    const rows = await professional()
+    expect(rows).toHaveLength(2)
+    const fresh = rows.find((row) => row.id !== request.id)
+    expect(fresh).toMatchObject({ status: "pending", provider: null, providerRef: null })
+    expect(fresh!.createdAt.getTime()).toBeGreaterThan(request.createdAt.getTime())
+
+    await db.update(schema.verifications)
+      .set({ provider: "production_history", status: "approved", expiresAt: new Date(0) })
+      .where(eq(schema.verifications.id, fresh!.id))
+    const renewed = await api.booker.submitVerification()
+    expect(renewed.profile).toMatchObject({
+      verificationTier: "phone", professionalVerificationPending: true,
+    })
+    expect(await professional()).toHaveLength(3)
+  })
+
+  it("accepts verification references and rejects document locations and tier mismatches", async () => {
+    const userId = await newUser("verification-references")
+    const insertIdReview = (providerRef: string) => db.insert(schema.verifications).values({
+      userId, tier: "id", provider: "smile_id", providerRef, status: "approved",
+    })
+    await insertIdReview("smile-job_42")
+    for (const reference of [
+      "https://storage.example/selfie.png", "data:image/png;base64,AAAA", "a".repeat(97),
+    ]) {
+      await expect(insertIdReview(reference)).rejects.toMatchObject({ cause: { code: "23514" } })
+    }
+    await expect(db.insert(schema.verifications).values({
+      userId, tier: "professional", provider: "smile_id", providerRef: "another-job",
+    })).rejects.toMatchObject({ cause: { code: "23514" } })
+  })
+
+  it("scopes provider references to the user and lets manual methods omit one", async () => {
+    const first = await newUser("verification-scope-a")
+    const second = await newUser("verification-scope-b")
+    const cac = (userId: string, providerRef: string | null) => db.insert(schema.verifications).values({
+      userId, tier: "professional", provider: "cac", providerRef,
+    })
+    // Two people can share a registration number. One person can queue it only once at a time.
+    await cac(first, "rc-777001")
+    await cac(second, "rc-777001")
+    await expect(cac(first, "rc-777001")).rejects.toMatchObject({ cause: { code: "23505" } })
+    // An automated provider must supply a reference.
+    await expect(cac(first, null)).rejects.toMatchObject({ cause: { code: "23514" } })
+
+    // Manual review has no external reference, and a document location is still refused.
+    const manual = (providerRef: string | null) => db.insert(schema.verifications).values({
+      userId: second, tier: "professional", provider: "production_history", providerRef,
+    })
+    await manual(null)
+    await manual(null)
+    await expect(manual("https://example.com/credits.pdf")).rejects.toMatchObject({ cause: { code: "23514" } })
   })
 })

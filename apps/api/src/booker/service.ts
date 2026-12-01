@@ -6,10 +6,11 @@ import type {
   ProjectType,
   updateBookerProfileInput,
 } from "@workspace/schema"
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, eq, exists, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { BookerError } from "./errors.js"
+import { activeProfessionalApproval, effectiveBookerTier, pendingProfessionalRequest } from "./verification.js"
 
 // The schema package's enum lists must match the database enums exactly, in both directions.
 type DbVertical = (typeof schema.bookerVertical.enumValues)[number]
@@ -33,6 +34,12 @@ async function loadProfile(db: Db, userId: string) {
     .select({
       profile: schema.bookerProfiles,
       cityName: schema.cities.name,
+      verificationTier: effectiveBookerTier(db),
+      professionalVerificationPending: exists(db
+        .select({ id: schema.verifications.id })
+        .from(schema.verifications)
+        .where(pendingProfessionalRequest(schema.bookerProfiles.userId)),
+      ).mapWith(Boolean),
     })
     .from(schema.bookerProfiles)
     .leftJoin(schema.cities, eq(schema.bookerProfiles.cityId, schema.cities.id))
@@ -47,7 +54,8 @@ async function loadProfile(db: Db, userId: string) {
     cityId: profile.cityId,
     cityName: row.cityName,
     typicalProjectTypes: profile.typicalProjectTypes,
-    verificationTier: profile.verificationTier,
+    verificationTier: row.verificationTier,
+    professionalVerificationPending: row.professionalVerificationPending,
     verificationRequestedAt: profile.verificationRequestedAt?.toISOString() ?? null,
   }
 }
@@ -91,23 +99,37 @@ export async function updateBookerProfile(
 }
 
 /**
- * Stub until M7: records that the booker asked to be verified. Idempotent — the first request
- * time is kept. The review flow and `verifications` rows are M7.
+ * Records the request before the booker chooses a method. The profile timestamp keeps the first
+ * request time. An existing pending request or active approval prevents duplicate requests. After
+ * rejection or expiry, a new request gets a fresh `created_at` for the review queue.
  */
 export async function submitBookerVerification(
   db: Db,
   userId: string,
 ): Promise<BookerProfileState> {
-  const updated = await db
-    .update(schema.bookerProfiles)
-    .set({
-      verificationRequestedAt: sql`coalesce(${schema.bookerProfiles.verificationRequestedAt}, now())`,
-      updatedAt: new Date(),
-    })
-    .where(eq(schema.bookerProfiles.userId, userId))
-    .returning({ userId: schema.bookerProfiles.userId })
-  if (updated.length === 0) {
-    throw new BookerError("Finish your booker profile first", "profile_required")
-  }
+  await db.transaction(async (tx) => {
+    // The update holds a row lock until commit, so concurrent submits for one booker serialise
+    // and the existence check below cannot race with another insert.
+    const [profile] = await tx
+      .update(schema.bookerProfiles)
+      .set({
+        verificationRequestedAt: sql`coalesce(${schema.bookerProfiles.verificationRequestedAt}, now())`,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.bookerProfiles.userId, userId))
+      .returning({ requestedAt: schema.bookerProfiles.verificationRequestedAt })
+    if (!profile?.requestedAt) {
+      throw new BookerError("Finish your booker profile first", "profile_required")
+    }
+    const [open] = await tx
+      .select({ id: schema.verifications.id })
+      .from(schema.verifications)
+      .where(
+        or(activeProfessionalApproval(userId), pendingProfessionalRequest(userId)),
+      )
+      .limit(1)
+    if (open) return
+    await tx.insert(schema.verifications).values({ userId, tier: "professional" })
+  })
   return getBookerProfileState(db, userId)
 }

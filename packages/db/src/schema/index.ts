@@ -10,6 +10,7 @@ export * from "./interest.js"
 export * from "./conversation.js"
 export * from "./notification.js"
 export * from "./safety.js"
+export * from "./verification.js"
 
 /**
  * Tables with RLS enabled and no policies (default-deny).
@@ -69,4 +70,5 @@ export const rlsTables = [
   "notification_prefs",
   "push_notifications",
   "blocks",
+  "verifications",
 ] as const

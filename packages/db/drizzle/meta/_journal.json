@@ -162,6 +162,20 @@
       "when": 1795132889480,
       "tag": "0022_media_mp4",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795278242999,
+      "tag": "0023_verifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796127494843,
+      "tag": "0024_professional_verification_review",
+      "breakpoints": true
     }
   ]
 }

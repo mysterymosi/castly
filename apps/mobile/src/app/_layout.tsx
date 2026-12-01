@@ -68,6 +68,7 @@ function RootNavigator() {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="chat/[matchId]" />
+          <Stack.Screen name="booker-verification" />
           <Stack.Screen
             name="brief/[matchId]"
             options={{
