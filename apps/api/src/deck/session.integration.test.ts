@@ -24,6 +24,12 @@ import {
 import { clearRankingWeightsCache } from "./ranking-weights.js"
 import { startDeck } from "./session.js"
 
+type SearchPage = { results: { talentId: string; rateOnRequest: boolean }[] }
+/** A search page's talent, in the order returned. */
+const ids = (page: SearchPage) => page.results.map((row) => row.talentId)
+/** Each talent on a search page and whether its rate is on request, ignoring order. */
+const onRequestById = (page: SearchPage) => new Map(page.results.map((row) => [row.talentId, row.rateOnRequest]))
+
 describe("deck.start", () => {
   afterEach(cleanupDeckFixtures)
 
@@ -111,7 +117,7 @@ describe("deck.start", () => {
     ])
     const { userId, api } = await booker(w, "text-attribute-filters")
     const equipment = (text: string) => ({ ...w.filters, attributes: { equipment: { anyOf: [text] } } })
-    expect((await api.search.query({ filters: equipment(" arri ") })).talentIds).toEqual([operator])
+    expect(ids(await api.search.query({ filters: equipment(" arri ") }))).toEqual([operator])
     expect(await api.search.count({ filters: equipment("Sony FX6") })).toEqual({ count: 1 })
     expect(await api.search.count({ filters: equipment("canon") })).toEqual({ count: 0 })
 
@@ -231,7 +237,7 @@ describe("deck.start", () => {
 
     expect(await forRole(roleA)).toEqual([other])
     expect((await forRole(roleB)).sort()).toEqual([passed, other].sort())
-    expect((await api.search.query({ roleId: roleA })).talentIds).toEqual([other])
+    expect(ids(await api.search.query({ roleId: roleA }))).toEqual([other])
     expect(await api.search.count({ roleId: roleB })).toEqual({ count: 2 })
 
     // An undone swipe, or one older than the window, no longer hides the talent.
@@ -256,7 +262,7 @@ describe("deck.start", () => {
     ])
 
     expect(await queuedIds((await api.deck.start({ filters: w.filters })).sessionId)).toEqual([visible])
-    expect((await api.search.query({ filters: w.filters })).talentIds).toEqual([visible])
+    expect(ids(await api.search.query({ filters: w.filters }))).toEqual([visible])
   })
 
   it("applies standard filters, never dropping a hidden rate", async () => {
@@ -281,8 +287,11 @@ describe("deck.start", () => {
     // A minimum rate keeps talent whose quoted range reaches it: ₦200,000 tops out above ₦100,000.
     await db.update(schema.talentSearch).set({ rateDayMin: "80000", rateDayMax: "200000" })
       .where(eq(schema.talentSearch.talentId, pricey))
-    expect(await queuedIds((await api.deck.start({ filters: { ...w.filters, rateDayMin: 100000 } })).sessionId))
-      .toContain(pricey)
+    const minimum = { ...w.filters, rateDayMin: 100000 }
+    expect(await queuedIds((await api.deck.start({ filters: minimum })).sessionId)).toContain(pricey)
+    const pricedPage = await api.search.query({ filters: minimum })
+    expect(onRequestById(pricedPage)).toEqual(new Map([[pricey, false], [verifiedOnly, false], [hidden, true]]))
+    expect(pricedPage.nextCursor).toBeNull()
     // Above everyone's range, only the hidden rate stays (as "on request").
     expect(await api.search.count({ filters: { ...w.filters, rateDayMin: 250000 } })).toEqual({ count: 1 })
     await db.update(schema.talentSearch).set({ rateDayMin: "200000", rateDayMax: null })
@@ -292,23 +301,37 @@ describe("deck.start", () => {
     const filters = { ...w.filters, rateDayMax: 100000 }
     const affordable = await queuedIds((await api.deck.start({ filters })).sessionId)
     expect(affordable.sort()).toEqual([cheap, hidden].sort())
+    const affordablePage = await api.search.query({ filters })
+    expect(onRequestById(affordablePage)).toEqual(new Map([[cheap, false], [hidden, true]]))
+    expect(affordablePage.nextCursor).toBeNull()
+    // One list in quality order: an on-request talent who outranks a priced one comes first.
+    await db.update(schema.talentSearch).set({ qualityScore: "90" }).where(eq(schema.talentSearch.talentId, hidden))
+    await db.update(schema.talentSearch).set({ qualityScore: "40" }).where(eq(schema.talentSearch.talentId, cheap))
+    expect((await api.search.query({ filters })).results).toEqual([
+      { talentId: hidden, rateOnRequest: true },
+      { talentId: cheap, rateOnRequest: false },
+    ])
     expect(await api.search.count({ filters })).toEqual({ count: 2 })
 
     // An unverified booker can't see that rate. Filtering on it would reveal it, so it stays in.
     const unverified = await booker(w, "deck-session-filters-unverified")
     await db.delete(schema.verifications).where(eq(schema.verifications.userId, unverified.userId))
-    const onRequest = await queuedIds((await unverified.api.deck.start({ filters })).sessionId)
-    expect(onRequest.sort()).toEqual([cheap, hidden, verifiedOnly].sort())
+    const unverifiedDeck = await queuedIds((await unverified.api.deck.start({ filters })).sessionId)
+    expect(unverifiedDeck.sort()).toEqual([cheap, hidden, verifiedOnly].sort())
+    expect(await unverified.api.search.count({ filters })).toEqual({ count: 3 })
 
-    // Keyset pages: each page starts after the last row of the one before.
+    // The cursor advances through a page containing only on-request talent, even with tied scores.
     await db.update(schema.talentSearch).set({ qualityScore: "50" })
-      .where(inArray(schema.talentSearch.talentId, [cheap, hidden, verifiedOnly]))
-    const first = await unverified.api.search.query({ filters, limit: 2 })
-    expect(first.talentIds).toHaveLength(2)
-    expect(first.nextCursor).toEqual(expect.stringMatching(/^50\.00~/))
+      .where(inArray(schema.talentSearch.talentId, [hidden, verifiedOnly]))
+    await db.update(schema.talentSearch).set({ qualityScore: "40" }).where(eq(schema.talentSearch.talentId, cheap))
+    const [firstId, secondId] = [hidden, verifiedOnly].sort()
+    const first = await unverified.api.search.query({ filters, limit: 1 })
+    expect(first).toEqual({ results: [{ talentId: firstId, rateOnRequest: true }], nextCursor: `50.00~${firstId}` })
     const last = await unverified.api.search.query({ filters, limit: 2, cursor: first.nextCursor })
-    expect(last.nextCursor).toBeNull()
-    expect([...first.talentIds, ...last.talentIds]).toEqual([...onRequest].sort())
+    expect(last).toEqual({
+      results: [{ talentId: secondId, rateOnRequest: true }, { talentId: cheap, rateOnRequest: false }],
+      nextCursor: null,
+    })
     await expect(unverified.api.search.query({ filters, cursor: "https://example.com" }))
       .rejects.toMatchObject({ code: "BAD_REQUEST" })
 
@@ -362,9 +385,10 @@ describe("deck.start", () => {
     const search = await api.search.query({ filters })
     const deck = await api.deck.start({ filters })
     const deckIds = await queuedIds(deck.sessionId)
-    expect(search).toEqual({ talentIds: [matches], nextCursor: null })
-    expect(new Set(deckIds)).toEqual(new Set(search.talentIds))
-    expect(await api.search.count({ filters })).toEqual({ count: search.talentIds.length })
+    expect(search).toEqual({ results: [{ talentId: matches, rateOnRequest: true }], nextCursor: null })
+    const searchIds = ids(search)
+    expect(new Set(deckIds)).toEqual(new Set(searchIds))
+    expect(await api.search.count({ filters })).toEqual({ count: searchIds.length })
 
     await db.update(schema.talentAttributes).set({ isVisible: true }).where(and(
       eq(schema.talentAttributes.talentId, hidden),
@@ -427,7 +451,7 @@ describe("deck.start", () => {
     const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
     const session = await api.deck.start({ roleId: briefed, filters: complexion })
     expect(await queuedIds(session.sessionId)).toEqual([talent])
-    expect((await api.search.query({ roleId: briefed, filters: complexion })).talentIds).toEqual([talent])
+    expect(ids(await api.search.query({ roleId: briefed, filters: complexion }))).toEqual([talent])
     const [ownedRole] = await db.select({ projectId: schema.roles.projectId })
       .from(schema.roles).where(eq(schema.roles.id, briefed))
     await api.project.archive({ projectId: ownedRole!.projectId })

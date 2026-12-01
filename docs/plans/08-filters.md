@@ -34,9 +34,11 @@ Live result count as filters change.
 
 ### 8.3 Rate privacy
 
-Talents with `rate_visibility = 'hidden'` appear in an `onRequest` group alongside filtered results. They are not excluded. Ranking must not penalise hidden rates (already true if quality_score ignores it — assert it).
+Talents with `rate_visibility = 'hidden'` appear in results, flagged `rateOnRequest`. They are not excluded. Ranking must not penalise hidden rates (already true if quality_score ignores it — assert it).
 
-**Acceptance.** Filter `rate_day_min >= 100000` still returns a hidden-rate talent in `onRequest`. Completeness/quality unchanged by hiding.
+**Acceptance.** Filter `rate_day_min >= 100000` still returns a hidden-rate talent, flagged `rateOnRequest`. Completeness/quality unchanged by hiding.
+
+**Status.** `search.query` returns one list of matches in quality order. Each entry carries `rateOnRequest`, which is true when the booker can't see a day rate: none is set, it is hidden, or it is verified-only and the booker lacks professional approval. Hiding a rate never moves a talent down the list. Budget filters never exclude on-request talent, and `search.count` includes them. Integration tests cover the ₦100,000 minimum, an on-request talent ranked above a priced one, pagination, and scores unchanged both right after hiding a rate and after recomputation. The existing search projection supplies the rate data.
 
 ### 8.4 Sensitive-tier guard + audit
 

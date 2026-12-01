@@ -340,6 +340,15 @@ function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: St
   )
 }
 
+/** A day rate that this booker cannot use for budget comparisons. */
+export function isRateOnRequest(bookerVerified: boolean) {
+  return sql<boolean>`${or(
+    isNull(ts.rateDayMin),
+    eq(ts.rateVisibility, "hidden"),
+    bookerVerified ? undefined : eq(ts.rateVisibility, "verified_bookers"),
+  )}`
+}
+
 /** Eligibility rules for both deck and explicit search. */
 function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
   const swipes = schema.swipes
@@ -386,9 +395,7 @@ function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
     // price. They stay in the pool as "on request".
     f.rateDayMin !== undefined || f.rateDayMax !== undefined
       ? or(
-          isNull(ts.rateDayMin),
-          eq(ts.rateVisibility, "hidden"),
-          scope.bookerVerified ? undefined : eq(ts.rateVisibility, "verified_bookers"),
+          isRateOnRequest(scope.bookerVerified),
           // The talent's quoted range overlaps the budget: their top rate reaches the minimum
           // (a single quoted rate counts as both ends), and their lowest rate fits the maximum.
           and(

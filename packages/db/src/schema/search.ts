@@ -52,7 +52,7 @@ export const talentSearch = pgTable(
     heightCm: integer("height_cm"),
     gender: text("gender"),
     complexion: text("complexion"),
-    /** Null when `rate_visibility = 'hidden'`; the query builder puts those talents in `onRequest`. */
+    /** Null when `rate_visibility = 'hidden'`; search marks those talents `rateOnRequest`. */
     rateDayMin: numeric("rate_day_min", { precision: 12, scale: 2 }),
     rateDayMax: numeric("rate_day_max", { precision: 12, scale: 2 }),
     rateVisibility: rateVisibility("rate_visibility").notNull(),

@@ -82,8 +82,20 @@ export const searchQueryInput = searchScopeInput.extend({
   cursor: searchCursorSchema.nullable().default(null),
 }).default({ roleId: null, filters: {}, limit: 30, cursor: null })
 
+/**
+ * One page of matches, best quality first. Hiding a rate never moves a talent down the list: the
+ * order is the same whether a rate is visible or not, and only `rateOnRequest` differs.
+ */
 export const searchQuerySchema = z.object({
-  talentIds: z.array(z.uuid()),
-  /** Pass back as `cursor` for the next page; null on the last page. */
+  results: z.array(z.object({
+    talentId: z.uuid(),
+    /**
+     * The booker can't see a day rate for this talent: none is set, it is hidden, or it is for
+     * verified bookers only and this booker isn't verified. Budget filters never exclude these;
+     * show "Rate on request" instead of a price.
+     */
+    rateOnRequest: z.boolean(),
+  })),
+  /** Where the next page starts, or null on the last page. */
   nextCursor: z.string().nullable(),
 })
