@@ -6,7 +6,7 @@ type Definition = Omit<
 > & {
   tier: "standard" | "sensitive"
   /** Resolved to category ids by the seed. */
-  appliesTo: "on_camera" | "all"
+  appliesTo: "on_camera" | "crew" | "all"
 }
 
 /**
@@ -52,6 +52,9 @@ export const launchAttributeDefinitions: Definition[] = [
     tier: "standard",
     appliesTo: "all",
   },
+  { key: "equipment", label: "Equipment", dataType: "text", tier: "standard", appliesTo: "crew" },
+  { key: "software", label: "Software", dataType: "text", tier: "standard", appliesTo: "crew" },
+  { key: "genres", label: "Genre", dataType: "text", tier: "standard", appliesTo: "crew" },
   // Taxonomy-backed (`taxonomyAttributeKeys` in @workspace/schema — a test keeps them in sync):
   // values live in `talent_languages` / `talent_accents`, options in the `languages` / `accents`
   // tables. Defined here so role requirements can name them.

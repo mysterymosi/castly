@@ -3,18 +3,38 @@ import {
   searchCountInput,
   searchCountSchema,
   searchCursor,
+  searchFilterOptionsSchema,
   searchQueryInput,
   searchQuerySchema,
 } from "@workspace/schema"
-import { and, asc, desc, eq, gt, lt, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNotNull, lt, or, sql } from "drizzle-orm"
 
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router } from "../trpc/trpc.js"
 import { countTalentPool, resolveTalentPool, talentPoolQuery } from "./talent-pool.js"
 
 const ts = schema.talentSearch
+const { categories, cities, skills, languages, accents, attributeDefinitions: defs } = schema
 
 export const searchRouter = router({
+  filterOptions: bookerProcedure.output(searchFilterOptionsSchema).query(async ({ ctx: { db } }) => {
+    const [categoryOptions, cityOptions, skillOptions, languageOptions, accentOptions, attributes] = await Promise.all([
+      db.select({ id: categories.id, name: categories.name, kind: categories.kind }).from(categories)
+        .where(eq(categories.active, true)).orderBy(asc(categories.sort), asc(categories.name)),
+      db.select({ id: cities.id, name: cities.name, supportsRadius: sql<boolean>`${isNotNull(cities.latitude)}` })
+        .from(cities).where(eq(cities.active, true)).orderBy(asc(cities.name)),
+      db.select({ id: skills.id, name: skills.name }).from(skills).where(eq(skills.active, true)).orderBy(asc(skills.name)),
+      db.select({ id: languages.id, name: languages.name }).from(languages).where(eq(languages.active, true)).orderBy(asc(languages.name)),
+      db.select({ id: accents.id, name: accents.name }).from(accents).where(eq(accents.active, true)).orderBy(asc(accents.name)),
+      db.select({
+        key: defs.key, label: defs.label, dataType: defs.dataType, options: defs.options,
+        appliesToCategoryIds: defs.appliesToCategoryIds,
+      })
+        .from(defs).where(and(eq(defs.active, true), eq(defs.tier, "standard"))).orderBy(asc(defs.label)),
+    ])
+    return { categories: categoryOptions, cities: cityOptions, skills: skillOptions,
+      languages: languageOptions, accents: accentOptions, attributes }
+  }),
   query: bookerProcedure
     .input(searchQueryInput)
     .output(searchQuerySchema)

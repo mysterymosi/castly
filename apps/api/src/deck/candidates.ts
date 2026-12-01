@@ -48,6 +48,7 @@ export function candidateQuery(db: Reader, scope: CandidateScope) {
     responsivenessScore: ts.responsivenessScore,
     languageIds: ts.languageIds,
     accentIds: ts.accentIds,
+    attrs: ts.attrs,
   })
     .orderBy(desc(ts.qualityScore), sql`md5(${ts.talentId}::text || ${String(scope.seed)})`)
     .limit(CANDIDATE_LIMIT)
@@ -67,9 +68,9 @@ async function taxonomySlugs(db: Reader, key: "languages" | "accents") {
 
 /**
  * Runs stage 1 and shapes each row for stages 2 and 3. Attributes are what role matching reads,
- * and only the ones the role asks about: languages and accents from the projection's id lists.
- * Stage 1 handles the standard attribute filters. Exposure and managing agency come from two
- * batched reads over the candidates.
+ * and only the ones the role asks about: languages and accents from the projection's id lists,
+ * and other standard attributes from its `attrs`. Stage 1 handles the standard attribute filters.
+ * Exposure and managing agency come from two batched reads over the candidates.
  */
 export async function generateCandidates(db: Reader, scope: CandidateScope): Promise<DeckCandidate[]> {
   const rows = await candidateQuery(db, scope)
@@ -81,8 +82,16 @@ export async function generateCandidates(db: Reader, scope: CandidateScope): Pro
     languages: asked.has("languages") ? await taxonomySlugs(db, "languages") : null,
     accents: asked.has("accents") ? await taxonomySlugs(db, "accents") : null,
   }
-  return rows.map(({ languageIds, accentIds, ...row }) => {
+  return rows.map(({ languageIds, accentIds, attrs, ...row }) => {
     const attributes: Record<string, AttributeValue> = {}
+    // The projection holds only visible standard attributes, so sensitive requirements stay
+    // unknown here and never act on a talent's hidden or sensitive values.
+    const projected = (attrs ?? {}) as Record<string, AttributeValue>
+    for (const key of asked) {
+      if (key !== "languages" && key !== "accents" && Object.hasOwn(projected, key)) {
+        attributes[key] = projected[key]!
+      }
+    }
     for (const [key, ids] of [
       ["languages", languageIds],
       ["accents", accentIds],

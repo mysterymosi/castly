@@ -11,6 +11,7 @@ export {
   RANKING_WEIGHT_KEYS,
   rankingWeightsFromRows,
   requirementMatch,
+  textAttributeMatches,
   roleSoftMatch,
   scoreCandidate,
   scoreCandidates,

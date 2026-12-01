@@ -23,7 +23,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm"
-import type { SelectedFields } from "drizzle-orm/pg-core"
+import { alias, type SelectedFields } from "drizzle-orm/pg-core"
 
 import { BookerError } from "../booker/errors.js"
 import { hasProfessionalApproval } from "../booker/verification.js"
@@ -244,7 +244,9 @@ export async function resolveTalentPool(
     ...Object.fromEntries(check.sensitive.map((key) => [key, attributes[key]!])),
   }
   const scoringRequirements: ScoringRequirement[] = Object.entries(requirements).flatMap(
-    ([key, requirement]) => (Object.hasOwn(tiers, key) ? [{ key, tier: tiers[key]!, requirement }] : []),
+    ([key, requirement]) => (Object.hasOwn(tiers, key)
+      ? [{ key, tier: tiers[key]!, requirement, text: byKey.get(key)?.dataType === "text" }]
+      : []),
   )
 
   return {
@@ -267,6 +269,45 @@ export async function resolveTalentPool(
 
 const ts = schema.talentSearch
 
+/** Great-circle distance between public city centres, in kilometres. */
+function withinRadius(db: Reader, radius: NonNullable<TalentFilters["radius"]>) {
+  const centre = alias(schema.cities, "radius_centre")
+  const place = schema.cities
+  const latitudeDelta = sql`radians(${place.latitude} - ${centre.latitude}) / 2`
+  const longitudeDelta = sql`radians(${place.longitude} - ${centre.longitude}) / 2`
+  const distance = sql`12742 * asin(sqrt(least(1.0,
+    power(sin(${latitudeDelta}), 2) + cos(radians(${centre.latitude})) *
+    cos(radians(${place.latitude})) * power(sin(${longitudeDelta}), 2)
+  )))`
+  return exists(db.select({ one: sql`1` }).from(place)
+    .innerJoin(centre, eq(centre.id, radius.cityId))
+    .where(and(
+      eq(place.id, ts.cityId), eq(place.active, true), eq(centre.active, true),
+      sql`${place.latitude} is not null and ${centre.latitude} is not null`,
+      sql`${distance} <= ${radius.km}`,
+    )))
+}
+
+function locationCondition(db: Reader, f: TalentFilters, willingToTravel: SQL) {
+  const location = and(
+    f.cityIds ? inArray(ts.cityId, f.cityIds) : undefined,
+    f.regions ? inArray(ts.region, f.regions) : undefined,
+    f.radius ? withinRadius(db, f.radius) : undefined,
+  )
+  if (!f.willingToTravel) return location
+  return location ? or(location, willingToTravel) : willingToTravel
+}
+
+function hasVerifiedId(db: Reader) {
+  const v = schema.verifications
+  return exists(db.select({ one: sql`1` }).from(v).where(and(
+    eq(v.userId, ts.talentId),
+    eq(v.tier, "id"),
+    eq(v.status, "approved"),
+    or(isNull(v.expiresAt), gt(v.expiresAt, sql`now()`)),
+  )))
+}
+
 function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: StandardAttribute) {
   if ("anyOf" in requirement) {
     if (key === "languages" || key === "accents") {
@@ -274,6 +315,14 @@ function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: St
       const selected = db.select({ id: table.id }).from(table)
         .where(and(eq(table.active, true), inArray(table.slug, requirement.anyOf)))
       return sql`${ids} && ARRAY(${selected})`
+    }
+    if (dataType === "text") {
+      // Same rule as `textAttributeMatches` in scoring: the typed text appears anywhere in the
+      // value, ignoring case. Free-text fields are often lists ("ARRI Alexa Mini, Sony FX6").
+      const needles = requirement.anyOf.map((choice) => choice.trim()).filter(Boolean)
+      if (needles.length === 0) return sql`false`
+      return or(...needles.map((needle) =>
+        sql`strpos(lower(${ts.attrs} ->> ${key}::text), lower(${needle}::text)) > 0`))
     }
     return or(...requirement.anyOf.map((choice) => {
       const value = dataType === "multi_select" ? [choice] : choice
@@ -324,20 +373,30 @@ function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
     ne(ts.talentId, scope.bookerId),
     scope.country ? eq(ts.country, scope.country) : undefined,
     ...scope.categorySets.map((ids) => arrayOverlaps(ts.categoryIds, ids)),
-    f.cityIds ? inArray(ts.cityId, f.cityIds) : undefined,
-    f.regions ? inArray(ts.region, f.regions) : undefined,
+    // With a location, "willing to travel" widens it: local talent, or anyone in scope who will
+    // travel in. Without one it narrows the pool to talent who travel.
+    locationCondition(db, f, eq(ts.willingToTravel, true)),
+    f.availabilityMonths ? not(arrayOverlaps(ts.bookedMonths, f.availabilityMonths)) : undefined,
+    f.idVerified ? hasVerifiedId(db) : undefined,
     f.skillIds ? arrayOverlaps(ts.skillIds, f.skillIds) : undefined,
     f.languageIds ? arrayOverlaps(ts.languageIds, f.languageIds) : undefined,
     f.accentIds ? arrayOverlaps(ts.accentIds, f.accentIds) : undefined,
     // A budget never drops a talent whose rate this booker can't see (PRD §7.3): hidden or unset
     // rates, and verified-only rates for an unverified booker. Excluding those would reveal the
     // price. They stay in the pool as "on request".
-    f.rateDayMax !== undefined
+    f.rateDayMin !== undefined || f.rateDayMax !== undefined
       ? or(
           isNull(ts.rateDayMin),
           eq(ts.rateVisibility, "hidden"),
           scope.bookerVerified ? undefined : eq(ts.rateVisibility, "verified_bookers"),
-          lte(ts.rateDayMin, String(f.rateDayMax)),
+          // The talent's quoted range overlaps the budget: their top rate reaches the minimum
+          // (a single quoted rate counts as both ends), and their lowest rate fits the maximum.
+          and(
+            f.rateDayMin !== undefined
+              ? sql`coalesce(${ts.rateDayMax}, ${ts.rateDayMin}) >= ${String(f.rateDayMin)}`
+              : undefined,
+            f.rateDayMax !== undefined ? lte(ts.rateDayMin, String(f.rateDayMax)) : undefined,
+          ),
         )
       : undefined,
     f.hasShowreel ? eq(ts.hasShowreel, true) : undefined,

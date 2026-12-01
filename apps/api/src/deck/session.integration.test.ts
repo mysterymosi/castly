@@ -27,6 +27,106 @@ import { startDeck } from "./session.js"
 describe("deck.start", () => {
   afterEach(cleanupDeckFixtures)
 
+  it("counts draft filters independently and applies the same travel and availability rules to a deck", async () => {
+    const w = await world()
+    const nearby = await city()
+    const distant = await city()
+    for (const [id, longitude] of [[w.cityId, 3.4], [nearby, 3.5], [distant, 7.5]] as const) {
+      await db.update(schema.cities).set({ latitude: 6.45, longitude }).where(eq(schema.cities.id, id))
+    }
+    const match = await liveTalent(w, "filter-nearby", { cityId: nearby })
+    const far = await liveTalent(w, "filter-distant", { cityId: distant })
+    const booked = await liveTalent(w, "filter-booked", { cityId: nearby })
+    await db.update(schema.talentProfiles).set({ willingToTravel: true })
+      .where(inArray(schema.talentProfiles.userId, [match, far, booked]))
+    const month = "2030-07"
+    await db.insert(schema.talentAvailability).values([
+      { talentId: match, month, status: "partial" },
+      { talentId: booked, month, status: "booked" },
+    ])
+    const { api, userId } = await booker(w, "draft-filter-count")
+    const otherCategory = await category()
+    const options = await api.search.filterOptions()
+    expect(options.cities).toContainEqual(expect.objectContaining({ id: w.cityId, supportsRadius: true }))
+    expect(await api.search.count({ filters: w.filters })).toEqual({ count: 3 })
+    expect(await api.search.count({ filters: { categoryIds: [otherCategory] } })).toEqual({ count: 0 })
+
+    const nearbyOnly = { ...w.filters, radius: { cityId: w.cityId, km: 25 }, availabilityMonths: [month] }
+    expect(await api.search.count({ filters: nearbyOnly })).toEqual({ count: 1 })
+    // With a location, travel widens it: the distant talent who travels is added.
+    const input = { ...nearbyOnly, willingToTravel: true as const }
+    expect(await api.search.count({ filters: input })).toEqual({ count: 2 })
+    expect(await db.select().from(schema.deckSessions).where(eq(schema.deckSessions.bookerId, userId))).toEqual([])
+    const session = await api.deck.start({ filters: input })
+    expect((await queuedIds(session.sessionId)).sort()).toEqual([match, far].sort())
+
+    await db.delete(schema.talentAvailability).where(eq(schema.talentAvailability.talentId, booked))
+    expect(await api.search.count({ filters: input })).toEqual({ count: 3 })
+    // A local talent who doesn't travel stays in: they are already in the area.
+    await db.update(schema.talentProfiles).set({ willingToTravel: false }).where(eq(schema.talentProfiles.userId, booked))
+    expect(await api.search.count({ filters: input })).toEqual({ count: 3 })
+    // Without a location, travel narrows the pool to those who travel.
+    expect(await api.search.count({ filters: { ...w.filters, willingToTravel: true } })).toEqual({ count: 2 })
+
+    // A talent tied to a deactivated city no longer matches a radius search.
+    await db.update(schema.cities).set({ active: false }).where(eq(schema.cities.id, nearby))
+    expect(await api.search.count({ filters: { ...w.filters, radius: { cityId: w.cityId, km: 25 } } }))
+      .toEqual({ count: 0 })
+    await db.update(schema.cities).set({ active: true }).where(eq(schema.cities.id, nearby))
+
+    await db.insert(schema.verifications).values({
+      userId: match, tier: "id", provider: "smile_id", status: "approved", providerRef: "test-id-check",
+    })
+    expect(await api.search.count({ filters: { ...input, idVerified: true } })).toEqual({ count: 1 })
+    await db.update(schema.verifications).set({ expiresAt: daysAgo(1) }).where(eq(schema.verifications.userId, match))
+    expect(await api.search.count({ filters: { ...input, idVerified: true } })).toEqual({ count: 0 })
+
+    // Attributes say which categories they describe, so the panel can hide the rest.
+    const height = options.attributes.find((attribute) => attribute.key === "height_cm")
+    expect(height?.appliesToCategoryIds.length).toBeGreaterThan(0)
+  })
+
+  it("suggests dropping the newer filters when they exhaust a deck", async () => {
+    const w = await world()
+    await liveTalent(w, "relax-no-id")
+    const { api } = await booker(w, "deck-next-relax-new-filters")
+    const { sessionId } = await api.deck.start({ filters: { ...w.filters, idVerified: true } })
+    const page = await api.deck.next({ sessionId })
+    expect(page.exhausted).toBe(true)
+    expect(page.suggestions).toContainEqual({ filter: "idVerified", unlocks: 1 })
+  })
+
+  it("matches free-text attributes by substring in filters and in role scoring alike", async () => {
+    const w = await world()
+    const operator = await liveTalent(w, "text-arri")
+    const other = await liveTalent(w, "text-red")
+    const definitions = await db.select().from(schema.attributeDefinitions)
+      .where(inArray(schema.attributeDefinitions.key, ["equipment", "genres"]))
+    const id = (key: string) => definitions.find((row) => row.key === key)!.id
+    await db.insert(schema.talentAttributes).values([
+      { talentId: operator, definitionId: id("equipment"), valueText: "ARRI Alexa Mini, Sony FX6" },
+      { talentId: operator, definitionId: id("genres"), valueText: "drama, thriller" },
+      { talentId: other, definitionId: id("equipment"), valueText: "RED Komodo" },
+      { talentId: other, definitionId: id("genres"), valueText: "comedy" },
+    ])
+    const { userId, api } = await booker(w, "text-attribute-filters")
+    const equipment = (text: string) => ({ ...w.filters, attributes: { equipment: { anyOf: [text] } } })
+    expect((await api.search.query({ filters: equipment(" arri ") })).talentIds).toEqual([operator])
+    expect(await api.search.count({ filters: equipment("Sony FX6") })).toEqual({ count: 1 })
+    expect(await api.search.count({ filters: equipment("canon") })).toEqual({ count: 0 })
+
+    const [project] = await db.insert(schema.projects).values({ bookerId: userId, name: "Lagos Nights" })
+      .returning({ id: schema.projects.id })
+    const [roleRow] = await db.insert(schema.roles).values({
+      projectId: project!.id, name: "DOP", categoryId: w.categoryId,
+      requirements: { genres: { anyOf: ["Drama"] } },
+    }).returning({ id: schema.roles.id })
+    const rows = await queue((await api.deck.start({ roleId: roleRow!.id })).sessionId)
+    expect(rows.map((row) => row.talentId)).toEqual([operator, other])
+    expect(rows[0]!.reasons).toContainEqual({ code: "role", contribution: 1, detail: { matched: ["genres"] } })
+    expect(rows[1]!.reasons).not.toContainEqual(expect.objectContaining({ code: "role", detail: expect.anything() }))
+  })
+
   it("materialises a ranked queue and keeps the session's filters", async () => {
     const w = await world()
     const pool = [await liveTalent(w, "pool-a"), await liveTalent(w, "pool-b")]
@@ -177,6 +277,16 @@ describe("deck.start", () => {
         .where(eq(schema.talentSearch.talentId, talentId))
     }
     const { api } = await booker(w, "deck-session-filters")
+
+    // A minimum rate keeps talent whose quoted range reaches it: ₦200,000 tops out above ₦100,000.
+    await db.update(schema.talentSearch).set({ rateDayMin: "80000", rateDayMax: "200000" })
+      .where(eq(schema.talentSearch.talentId, pricey))
+    expect(await queuedIds((await api.deck.start({ filters: { ...w.filters, rateDayMin: 100000 } })).sessionId))
+      .toContain(pricey)
+    // Above everyone's range, only the hidden rate stays (as "on request").
+    expect(await api.search.count({ filters: { ...w.filters, rateDayMin: 250000 } })).toEqual({ count: 1 })
+    await db.update(schema.talentSearch).set({ rateDayMin: "200000", rateDayMax: null })
+      .where(eq(schema.talentSearch.talentId, pricey))
 
     // A verified booker sees verified-only rates, so the budget applies to them.
     const filters = { ...w.filters, rateDayMax: 100000 }

@@ -40,6 +40,9 @@ export const talentSearch = pgTable(
     cityId: uuid("city_id"),
     region: text("region"),
     country: text("country"),
+    willingToTravel: boolean("willing_to_travel").notNull().default(false),
+    /** Studio months absent from this list are available or partially available. */
+    bookedMonths: text("booked_months").array().notNull().default(sql`ARRAY[]::text[]`),
     categoryIds: uuid("category_ids").array().notNull().default(sql`ARRAY[]::uuid[]`),
     skillIds: uuid("skill_ids").array().notNull().default(sql`ARRAY[]::uuid[]`),
     languageIds: uuid("language_ids").array().notNull().default(sql`ARRAY[]::uuid[]`),

@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm"
 import {
   boolean,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -113,7 +114,16 @@ export const cities = pgTable(
     /** ISO 3166-1 alpha-2. Projected onto `talent_search` for geo scope. */
     country: text("country").notNull().default("NG"),
     region: text("region"),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
     active: boolean("active").notNull().default(true),
   },
-  (table) => [uniqueIndex("cities_slug_uidx").on(table.slug)],
+  (table) => [
+    uniqueIndex("cities_slug_uidx").on(table.slug),
+    check("cities_coordinates_valid", sql`
+      (${table.latitude} is null and ${table.longitude} is null)
+      or (${table.latitude} is not null and ${table.longitude} is not null
+        and abs(${table.latitude}) <= 90 and abs(${table.longitude}) <= 180)
+    `),
+  ],
 )

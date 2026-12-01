@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { roleRequirementsSchema } from "./project"
+import { availabilityMonthSchema } from "./talent/studio"
 
 const ids = (max: number) => z.array(z.uuid()).min(1).max(max)
 
@@ -12,14 +13,22 @@ export const talentFiltersSchema = z.object({
   categoryIds: ids(20).optional(),
   cityIds: ids(50).optional(),
   regions: z.array(z.string().trim().min(1).max(64)).min(1).max(20).optional(),
+  radius: z.object({ cityId: z.uuid(), km: z.number().int().min(1).max(1000) }).strict().optional(),
+  willingToTravel: z.literal(true).optional(),
+  availabilityMonths: z.array(availabilityMonthSchema).min(1).max(12).optional(),
+  idVerified: z.literal(true).optional(),
   skillIds: ids(30).optional(),
   languageIds: ids(30).optional(),
   accentIds: ids(30).optional(),
   rateDayMax: z.number().min(0).max(9_999_999_999.99).optional(),
+  rateDayMin: z.number().min(0).max(9_999_999_999.99).optional(),
   hasShowreel: z.literal(true).optional(),
   minCredits: z.number().int().min(1).max(500).optional(),
   attributes: roleRequirementsSchema.optional(),
-}).strict()
+}).strict().refine(
+  ({ rateDayMin, rateDayMax }) => rateDayMin === undefined || rateDayMax === undefined || rateDayMin <= rateDayMax,
+  { path: ["rateDayMax"], message: "Maximum rate must be at least the minimum" },
+)
 
 export type TalentFilters = z.infer<typeof talentFiltersSchema>
 
@@ -30,6 +39,25 @@ const searchScopeInput = z.object({
 
 export const searchCountInput = searchScopeInput.default({ roleId: null, filters: {} })
 export const searchCountSchema = z.object({ count: z.number().int().nonnegative() })
+
+const option = z.object({ id: z.uuid(), name: z.string() })
+export const searchFilterOptionsSchema = z.object({
+  categories: z.array(option.extend({ kind: z.enum(["on_camera", "crew", "production", "events"]) })),
+  cities: z.array(option.extend({ supportsRadius: z.boolean() })),
+  skills: z.array(option),
+  languages: z.array(option),
+  accents: z.array(option),
+  attributes: z.array(z.object({
+    key: z.string(),
+    label: z.string(),
+    dataType: z.enum(["text", "number", "boolean", "select", "multi_select"]),
+    options: z.array(z.string()).nullable(),
+    /** Categories the attribute describes. Empty means every category. */
+    appliesToCategoryIds: z.array(z.uuid()),
+  })),
+})
+
+export type SearchFilterOptions = z.infer<typeof searchFilterOptionsSchema>
 
 /**
  * Where the next page starts: the last row's quality score and talent id, in the order results

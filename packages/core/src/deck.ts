@@ -81,6 +81,18 @@ export type ScoringRequirement = {
   key: string
   tier: "standard" | "sensitive"
   requirement: RoleRequirement
+  /** A free-text attribute: `anyOf` entries match as substrings (`textAttributeMatches`). */
+  text?: boolean
+}
+
+/**
+ * The one rule for free-text attributes (equipment, software, genres), shared with the SQL filter:
+ * the typed text appears anywhere in the talent's value, ignoring case and surrounding spaces.
+ * Talents type these freely, often as lists, so whole-value equality almost never matches.
+ */
+export function textAttributeMatches(value: string, choice: string) {
+  const needle = choice.trim().toLowerCase()
+  return needle.length > 0 && value.toLowerCase().includes(needle)
 }
 
 export type ScoringContext = {
@@ -141,12 +153,19 @@ export const UNKNOWN_MATCH = 0.5
 const RANGE_TOLERANCE = 0.1
 
 /** How well one value meets one requirement, 0–1. Never excludes: worst case is 0. */
-export function requirementMatch(requirement: RoleRequirement, value: AttributeValue | undefined) {
+export function requirementMatch(
+  requirement: RoleRequirement,
+  value: AttributeValue | undefined,
+  options: { text?: boolean } = {},
+) {
   if (value === undefined) return UNKNOWN_MATCH
   if ("equals" in requirement) return value === requirement.equals ? 1 : 0
   if ("anyOf" in requirement) {
     const values = typeof value === "string" ? [value] : Array.isArray(value) ? value : []
-    return values.some((v) => requirement.anyOf.includes(v)) ? 1 : 0
+    const matches = options.text
+      ? (v: string) => requirement.anyOf.some((choice) => textAttributeMatches(v, choice))
+      : (v: string) => requirement.anyOf.includes(v)
+    return values.some(matches) ? 1 : 0
   }
   if (typeof value !== "number") return UNKNOWN_MATCH
   const { min, max } = requirement
@@ -174,8 +193,8 @@ export function roleSoftMatch(
   if (requirements.length === 0) return { value: 0, matched: [] }
   let total = 0
   const matched: string[] = []
-  for (const { key, requirement } of requirements) {
-    const match = requirementMatch(requirement, attributes[key])
+  for (const { key, requirement, text } of requirements) {
+    const match = requirementMatch(requirement, attributes[key], { text })
     total += match
     if (match === 1) matched.push(key)
   }

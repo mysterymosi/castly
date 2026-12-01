@@ -30,6 +30,8 @@ Live result count as filters change.
 
 **Acceptance.** Changing category updates the count without waiting for a full deck restart. Over-constrained filters show a low count, not a spinner forever.
 
+**Status.** Discover opens a filter panel with common controls in Basic and on-camera and crew options in Advanced. Filter rows open bottom sheets, travel and verification use switches, and location radius and playing age have sliders. A debounced `search.count` reads the draft. Applying it starts the filtered deck, and closing the panel discards the draft. Migration `0026` projects travel willingness and booked months, backfills existing profiles, and adds coordinates for the seeded city centres. A selected month includes available and partly available talent. Verification uses a current approved ID check. Sensitive controls are visible and disabled pending the audit path in 8.4.
+
 ### 8.3 Rate privacy
 
 Talents with `rate_visibility = 'hidden'` appear in an `onRequest` group alongside filtered results. They are not excluded. Ranking must not penalise hidden rates (already true if quality_score ignores it — assert it).

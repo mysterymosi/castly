@@ -68,6 +68,11 @@ describe("requirementMatch", () => {
     expect(requirementMatch({ anyOf: ["yoruba", "igbo"] }, ["english", "yoruba"])).toBe(1)
     expect(requirementMatch({ anyOf: ["yoruba"] }, "hausa")).toBe(0)
     expect(requirementMatch({ equals: true }, true)).toBe(1)
+    // Free text: case-insensitive substring, the same rule as the SQL filter.
+    expect(requirementMatch({ anyOf: ["Drama"] }, "drama, thriller", { text: true })).toBe(1)
+    expect(requirementMatch({ anyOf: [" arri "] }, "ARRI Alexa Mini, Sony FX6", { text: true })).toBe(1)
+    expect(requirementMatch({ anyOf: ["Drama"] }, "drama")).toBe(0)
+    expect(requirementMatch({ anyOf: ["   "] }, "drama", { text: true })).toBe(0)
     expect(requirementMatch({ equals: true }, false)).toBe(0)
   })
 

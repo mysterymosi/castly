@@ -4,15 +4,17 @@ import {
   bookerProfileStateSchema,
   type DeckCard,
   type DeckQueuedCard,
+  type TalentFilters,
 } from "@workspace/schema"
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Share, StyleSheet, View } from "react-native"
+import { Alert, Share, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { SafeAreaView } from "react-native-screens/experimental"
 
 import { errorMessage, useSession } from "@/auth/session-provider"
 import { EnableBooker, FinishBookerProfile } from "@/booker/booker-gate"
+import { Button } from "@/components/ui/button"
 import { VerificationSheet } from "@/booker/verification-sheet"
 import { IconButton } from "@/components/ui/icon-button"
 import { ProgressBar } from "@/components/ui/progress-bar"
@@ -22,6 +24,7 @@ import { Text } from "@/components/ui/text"
 import { DataSaverOffer } from "@/deck/data-saver-controls"
 import { cardId } from "@/deck/deck-card"
 import { DeckSettingsSheet } from "@/deck/deck-settings-sheet"
+import { FilterPanel } from "@/deck/filter-panel"
 import {
   SwipeDeck,
   type DeckDecision,
@@ -36,6 +39,8 @@ import { trpcQuery } from "@/trpc/query-client"
 const SITE_URL = (
   process.env.EXPO_PUBLIC_SITE_URL ?? "https://castly.app"
 ).replace(/\/$/, "")
+
+const NO_FILTERS: TalentFilters = {}
 
 /** Space around the card: from the screen edges, and above the tab bar. */
 const CARD_GUTTER = 8
@@ -63,7 +68,13 @@ export default function DiscoverScreen() {
   useFocusEffect(useCallback(() => {
     if (isBooker) void refreshProfile()
   }, [isBooker, refreshProfile]))
-  const deck = useDeckSession(isBooker && hasProfile, roleId)
+  // Filters belong to the role they were set for: opening another role's deck starts from its
+  // own filters, not the last role's.
+  const [filtersByRole, setFiltersByRole] = useState<Record<string, TalentFilters>>({})
+  const filterKey = roleId ?? ""
+  const filters = filtersByRole[filterKey] ?? NO_FILTERS
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const deck = useDeckSession(isBooker && hasProfile, roleId, filters)
   const deckRef = useRef<SwipeDeckHandle>(null)
   const [undoing, setUndoing] = useState(false)
   // Interests sent optimistically and not yet confirmed. Undo waits for them, so it never
@@ -85,6 +96,9 @@ export default function DiscoverScreen() {
   // The measured frame's bottom includes the tab bar; its top can come back 0, so the status bar
   // height comes from the safe-area context.
   const insets = useSafeAreaInsets()
+  const { width } = useWindowDimensions()
+  const compactHeader = width < 380
+  const headerButtonSize = compactHeader ? 42 : 48
   const dataSaver = useDataSaver()
 
   const { swipe } = deck
@@ -188,6 +202,14 @@ export default function DiscoverScreen() {
       <FinishBookerProfile body="Tell us what kind of work you do so we know who to show you first." />
     )
   }
+  const filterPanel = filtersOpen ? (
+    <FilterPanel initial={filters} roleId={roleId} onClose={() => setFiltersOpen(false)}
+      onApply={(next) => {
+        lastDecided.current = null
+        setFiltersByRole((current) => ({ ...current, [filterKey]: next }))
+        setFiltersOpen(false)
+      }} />
+  ) : null
   const loadError = profileQuery.error ?? deck.error
   if (!deck.cards && loadError) {
     return (
@@ -199,6 +221,10 @@ export default function DiscoverScreen() {
             deck.restart()
           }}
         />
+        {hasProfile ? (
+          <Button label="Edit filters" variant="secondary" onPress={() => setFiltersOpen(true)} />
+        ) : null}
+        {filterPanel}
       </Screen>
     )
   }
@@ -234,9 +260,9 @@ export default function DiscoverScreen() {
         style={{ zIndex: 10, paddingTop: Math.max(safe?.top ?? 0, insets.top) }}
         className="bg-bg"
       >
-        <View className="flex-row items-center gap-3 px-5 pt-2 pb-3">
+        <View className="flex-row items-center gap-2 px-3 pt-2 pb-3">
           <View className="flex-1">
-            <Text variant="display-sm" numberOfLines={1}>
+            <Text variant={compactHeader ? "title" : "display-sm"} numberOfLines={1}>
               Discover
             </Text>
             {roleId ? (
@@ -249,7 +275,7 @@ export default function DiscoverScreen() {
             icon="undo"
             shape="squircle"
             variant="raised"
-            size={48}
+            size={headerButtonSize}
             accessibilityLabel={
               deck.undosLeft === null
                 ? "Undo last swipe"
@@ -258,12 +284,21 @@ export default function DiscoverScreen() {
             disabled={!deck.canUndo || undoing || interestPending}
             onPress={() => void undo()}
           />
+          <IconButton
+            icon="filters"
+            shape="squircle"
+            variant={Object.keys(filters).length ? "accent" : "raised"}
+            size={headerButtonSize}
+            accessibilityLabel="Filters"
+            disabled={undoing || interestPending}
+            onPress={() => setFiltersOpen(true)}
+          />
           {/* PRD §7.1.3: data saver is one tap from the deck, never only in settings. */}
           <IconButton
             icon="data-saver"
             shape="squircle"
             variant={dataSaver ? "accent" : "raised"}
-            size={48}
+            size={headerButtonSize}
             testID="deck-data-saver"
             accessibilityRole="switch"
             accessibilityState={{ checked: dataSaver }}
@@ -279,7 +314,7 @@ export default function DiscoverScreen() {
             icon="settings"
             shape="squircle"
             variant="raised"
-            size={48}
+            size={headerButtonSize}
             accessibilityLabel="Deck settings"
             onPress={() => setSettingsOpen(true)}
           />
@@ -347,6 +382,7 @@ export default function DiscoverScreen() {
         onClose={() => setVerificationOpen(false)}
         profile={profile}
       />
+      {filterPanel}
     </View>
   )
 }
