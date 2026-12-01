@@ -18,6 +18,7 @@ import { mediaRouter } from "../media/router.js"
 import { messageRouter } from "../message/router.js"
 import { notificationRouter } from "../notification/router.js"
 import { projectRouter, roleRouter } from "../project/router.js"
+import { searchRouter } from "../search/router.js"
 import { shortlistRouter } from "../shortlist/router.js"
 import { talentRouter } from "../talent/router.js"
 import { assertAdult } from "../auth/age.js"
@@ -141,6 +142,7 @@ export const appRouter = router({
   notification: notificationRouter,
   project: projectRouter,
   role: roleRouter,
+  search: searchRouter,
   talent: talentRouter,
   health: publicProcedure.output(healthSchema).query(() => {
     // Temporary M1 Sentry probe — set SENTRY_PROBE=1 in .env, restart API, then GET /trpc/health

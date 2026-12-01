@@ -1,5 +1,5 @@
 import { schema } from "@workspace/db"
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { db } from "../db.js"
@@ -9,6 +9,7 @@ import {
   category,
   city,
   cleanupDeckFixtures,
+  createdAttributeKeys,
   createdLanguageIds,
   createdWeightKeys,
   daysAgo,
@@ -130,6 +131,8 @@ describe("deck.start", () => {
 
     expect(await forRole(roleA)).toEqual([other])
     expect((await forRole(roleB)).sort()).toEqual([passed, other].sort())
+    expect((await api.search.query({ roleId: roleA })).talentIds).toEqual([other])
+    expect(await api.search.count({ roleId: roleB })).toEqual({ count: 2 })
 
     // An undone swipe, or one older than the window, no longer hides the talent.
     await db.update(schema.swipes).set({ undoneAt: new Date() }).where(eq(schema.swipes.talentId, passed))
@@ -153,6 +156,7 @@ describe("deck.start", () => {
     ])
 
     expect(await queuedIds((await api.deck.start({ filters: w.filters })).sessionId)).toEqual([visible])
+    expect((await api.search.query({ filters: w.filters })).talentIds).toEqual([visible])
   })
 
   it("applies standard filters, never dropping a hidden rate", async () => {
@@ -160,19 +164,43 @@ describe("deck.start", () => {
     const cheap = await liveTalent(w, "cheap")
     const pricey = await liveTalent(w, "pricey")
     const hidden = await liveTalent(w, "hidden-rate")
-    const rates = { [cheap]: "50000", [pricey]: "200000", [hidden]: null }
-    for (const [talentId, rateDayMin] of Object.entries(rates)) {
+    const verifiedOnly = await liveTalent(w, "verified-only-rate")
+    for (const [talentId, rateDayMin, rateVisibility] of [
+      [cheap, "50000", "public"],
+      [pricey, "200000", "public"],
+      [hidden, null, "hidden"],
+      [verifiedOnly, "200000", "verified_bookers"],
+    ] as const) {
       await db
         .update(schema.talentSearch)
-        .set({ rateDayMin, rateVisibility: rateDayMin ? "public" : "hidden", creditCount: 2 })
+        .set({ rateDayMin, rateVisibility, creditCount: 2 })
         .where(eq(schema.talentSearch.talentId, talentId))
     }
     const { api } = await booker(w, "deck-session-filters")
 
-    const affordable = await queuedIds(
-      (await api.deck.start({ filters: { ...w.filters, rateDayMax: 100000 } })).sessionId,
-    )
+    // A verified booker sees verified-only rates, so the budget applies to them.
+    const filters = { ...w.filters, rateDayMax: 100000 }
+    const affordable = await queuedIds((await api.deck.start({ filters })).sessionId)
     expect(affordable.sort()).toEqual([cheap, hidden].sort())
+    expect(await api.search.count({ filters })).toEqual({ count: 2 })
+
+    // An unverified booker can't see that rate. Filtering on it would reveal it, so it stays in.
+    const unverified = await booker(w, "deck-session-filters-unverified")
+    await db.delete(schema.verifications).where(eq(schema.verifications.userId, unverified.userId))
+    const onRequest = await queuedIds((await unverified.api.deck.start({ filters })).sessionId)
+    expect(onRequest.sort()).toEqual([cheap, hidden, verifiedOnly].sort())
+
+    // Keyset pages: each page starts after the last row of the one before.
+    await db.update(schema.talentSearch).set({ qualityScore: "50" })
+      .where(inArray(schema.talentSearch.talentId, [cheap, hidden, verifiedOnly]))
+    const first = await unverified.api.search.query({ filters, limit: 2 })
+    expect(first.talentIds).toHaveLength(2)
+    expect(first.nextCursor).toEqual(expect.stringMatching(/^50\.00~/))
+    const last = await unverified.api.search.query({ filters, limit: 2, cursor: first.nextCursor })
+    expect(last.nextCursor).toBeNull()
+    expect([...first.talentIds, ...last.talentIds]).toEqual([...onRequest].sort())
+    await expect(unverified.api.search.query({ filters, cursor: "https://example.com" }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" })
 
     const experienced = await queuedIds(
       (await api.deck.start({ filters: { ...w.filters, minCredits: 3 } })).sessionId,
@@ -180,7 +208,95 @@ describe("deck.start", () => {
     expect(experienced).toEqual([])
   })
 
-  it("rejects sensitive filters without a briefed role, and never excludes on them", async () => {
+  it("gives deck and both search endpoints the same pool for standard attribute filters", async () => {
+    const w = await world()
+    const matches = await liveTalent(w, "matching-attributes")
+    const misses = await liveTalent(w, "misses-attributes")
+    const hidden = await liveTalent(w, "hides-attributes")
+    const { api } = await booker(w, "shared-attribute-filters")
+    const [language] = await db.insert(schema.languages).values({
+      slug: `language-${tag()}`, name: "Yoruba",
+    }).returning()
+    createdLanguageIds.push(language!.id)
+    const custom = `equipment_${tag()}`
+    await db.insert(schema.attributeDefinitions).values({
+      key: custom, label: "Equipment", tier: "standard", dataType: "multi_select", options: ["camera", "light"],
+    })
+    createdAttributeKeys.push(custom)
+    const definitions = await db.select().from(schema.attributeDefinitions)
+      .where(inArray(schema.attributeDefinitions.key, ["height_cm", "hair", "visible_tattoos", custom]))
+    const definition = (key: string) => definitions.find((row) => row.key === key)!.id
+
+    for (const [talentId, height, isVisible] of [
+      [matches, "170", true], [misses, "180.1", true], [hidden, "175", false],
+    ] as const) {
+      await db.insert(schema.talentLanguages).values({ talentId, languageId: language!.id })
+      await db.insert(schema.talentAttributes).values([
+        { talentId, definitionId: definition("height_cm"), valueNum: height, isVisible },
+        { talentId, definitionId: definition("hair"), valueText: "brown" },
+        { talentId, definitionId: definition("visible_tattoos"), valueBool: false },
+        { talentId, definitionId: definition(custom), valueText: "camera,light" },
+      ])
+    }
+    const filters = {
+      ...w.filters,
+      attributes: {
+        height_cm: { min: 170, max: 180 },
+        hair: { anyOf: ["brown", "black"] },
+        visible_tattoos: { equals: false },
+        languages: { anyOf: [language!.slug] },
+        [custom]: { anyOf: ["light"] },
+      },
+    }
+
+    const search = await api.search.query({ filters })
+    const deck = await api.deck.start({ filters })
+    const deckIds = await queuedIds(deck.sessionId)
+    expect(search).toEqual({ talentIds: [matches], nextCursor: null })
+    expect(new Set(deckIds)).toEqual(new Set(search.talentIds))
+    expect(await api.search.count({ filters })).toEqual({ count: search.talentIds.length })
+
+    await db.update(schema.talentAttributes).set({ isVisible: true }).where(and(
+      eq(schema.talentAttributes.talentId, hidden),
+      eq(schema.talentAttributes.definitionId, definition("height_cm")),
+    ))
+    expect(await api.search.count({ filters })).toEqual({ count: 2 })
+    // A misspelled or retired language slug is an error, not a silent empty result.
+    await expect(api.search.count({
+      filters: { ...w.filters, attributes: { languages: { anyOf: [language!.slug, "yorba"] } } },
+    })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("yorba") })
+
+    // A definition change rewrites only that key in each affected projection.
+    const attrsOf = async (talentId: string) => (await db.select({ attrs: schema.talentSearch.attrs })
+      .from(schema.talentSearch).where(eq(schema.talentSearch.talentId, talentId)))[0]?.attrs
+    await db.update(schema.attributeDefinitions).set({ tier: "sensitive" })
+      .where(eq(schema.attributeDefinitions.id, definition(custom)))
+    expect(await attrsOf(matches)).not.toHaveProperty(custom)
+    expect(await attrsOf(matches)).toMatchObject({ height_cm: 170, hair: "brown" })
+    await expect(api.search.query({ filters })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    await db.update(schema.attributeDefinitions).set({ tier: "standard" })
+      .where(eq(schema.attributeDefinitions.id, definition(custom)))
+    expect(await attrsOf(matches)).toMatchObject({ [custom]: ["camera", "light"], height_cm: 170 })
+    await db.update(schema.attributeDefinitions).set({ tier: "sensitive" })
+      .where(eq(schema.attributeDefinitions.id, definition("height_cm")))
+    try {
+      expect(await attrsOf(hidden)).not.toHaveProperty("height_cm")
+      await db.update(schema.talentAttributes).set({ isVisible: false }).where(and(
+        eq(schema.talentAttributes.talentId, hidden),
+        eq(schema.talentAttributes.definitionId, definition("height_cm")),
+      ))
+      await db.update(schema.attributeDefinitions).set({ tier: "standard" })
+        .where(eq(schema.attributeDefinitions.id, definition("height_cm")))
+      // Hidden by the talent: restoring the definition does not project it.
+      expect(await attrsOf(hidden)).not.toHaveProperty("height_cm")
+      expect(await attrsOf(matches)).toMatchObject({ height_cm: 170 })
+    } finally {
+      await db.update(schema.attributeDefinitions).set({ tier: "standard" })
+        .where(eq(schema.attributeDefinitions.id, definition("height_cm")))
+    }
+  })
+
+  it("rejects sensitive filters without an active briefed role, and never excludes on them", async () => {
     const w = await world()
     const talent = await liveTalent(w, "sensitive-pool")
     const { userId, api } = await booker(w, "deck-session-sensitive")
@@ -189,6 +305,8 @@ describe("deck.start", () => {
     await expect(
       api.deck.start({ filters: { ...w.filters, ...complexion } }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("brief") })
+    await expect(api.search.count({ filters: { ...w.filters, ...complexion } }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" })
     const unbriefed = await role(userId, { categoryId: w.categoryId })
     await expect(api.deck.start({ roleId: unbriefed, filters: complexion })).rejects.toMatchObject({
       code: "BAD_REQUEST",
@@ -199,17 +317,26 @@ describe("deck.start", () => {
     const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
     const session = await api.deck.start({ roleId: briefed, filters: complexion })
     expect(await queuedIds(session.sessionId)).toEqual([talent])
+    expect((await api.search.query({ roleId: briefed, filters: complexion })).talentIds).toEqual([talent])
+    const [ownedRole] = await db.select({ projectId: schema.roles.projectId })
+      .from(schema.roles).where(eq(schema.roles.id, briefed))
+    await api.project.archive({ projectId: ownedRole!.projectId })
+    await expect(api.search.query({ roleId: briefed, filters: complexion })).rejects.toMatchObject({
+      code: "BAD_REQUEST", message: expect.stringContaining("active role"),
+    })
   })
 
-  it("rejects unknown attributes and standard attributes it can't filter on yet", async () => {
+  it("rejects unknown attributes and incorrectly typed standard filters", async () => {
     const w = await world()
     const { api } = await booker(w, "deck-session-attributes")
     await expect(
       api.deck.start({ filters: { attributes: { shoe_colour: { anyOf: ["red"] } } } }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Unknown") })
     await expect(
-      api.deck.start({ filters: { attributes: { height_cm: { min: 160 } } } }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("yet") })
+      api.deck.start({ filters: { attributes: { height_cm: { equals: true } } } }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("range") })
+    await expect(api.search.query({ filters: { attributes: { constructor: { equals: true } } } }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("Unknown") })
   })
 
   it("records the booker's own role and rejects anyone else's", async () => {
@@ -222,6 +349,7 @@ describe("deck.start", () => {
 
     const other = await booker(w, "deck-session-other")
     await expect(other.api.deck.start({ roleId })).rejects.toMatchObject({ code: "NOT_FOUND" })
+    await expect(other.api.search.query({ roleId })).rejects.toMatchObject({ code: "NOT_FOUND" })
   })
 
   it("ranks a role's language match first without dropping the talent who misses it", async () => {
@@ -418,6 +546,60 @@ describe("deck.next", () => {
         { filter: "hasShowreel", unlocks: 1 },
       ],
     })
+  })
+
+  it("suggests dropping a standard attribute filter, one key at a time", async () => {
+    const w = await world()
+    const [tall, short] = [await liveTalent(w, "relax-tall"), await liveTalent(w, "relax-short")]
+    const [height] = await db.select().from(schema.attributeDefinitions)
+      .where(eq(schema.attributeDefinitions.key, "height_cm"))
+    await db.insert(schema.talentAttributes).values([
+      { talentId: tall, definitionId: height!.id, valueNum: "192" },
+      { talentId: short, definitionId: height!.id, valueNum: "165" },
+    ])
+    const { api } = await booker(w, "deck-next-relax-attribute")
+    const { sessionId } = await api.deck.start({
+      filters: { ...w.filters, attributes: { height_cm: { min: 190 } } },
+    })
+    expect((await api.deck.next({ sessionId })).cards.map((c) => c.talent.profile.userId)).toEqual([tall])
+    const exhausted = await api.deck.next({ sessionId })
+    expect(exhausted.exhausted).toBe(true)
+    expect(exhausted.suggestions).toContainEqual({ filter: "attributes", attributeKey: "height_cm", unlocks: 1 })
+  })
+
+  it("keeps serving a session whose filters stopped passing after it started", async () => {
+    const w = await world()
+    const talents = [await liveTalent(w, "resume-a"), await liveTalent(w, "resume-b")]
+    const [hair] = await db.select().from(schema.attributeDefinitions)
+      .where(eq(schema.attributeDefinitions.key, "hair"))
+    await db.insert(schema.talentAttributes).values(
+      talents.map((talentId) => ({ talentId, definitionId: hair!.id, valueText: "brown" })),
+    )
+    const { userId, api } = await booker(w, "deck-next-resume")
+    const roleId = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
+    const { sessionId } = await api.deck.start({
+      roleId,
+      filters: { attributes: { complexion: { anyOf: ["dark"] }, hair: { anyOf: ["brown"] } } },
+    })
+    expect((await api.deck.next({ sessionId, limit: 1 })).cards).toHaveLength(1)
+
+    // The project is archived and ops makes the hair filter sensitive, both mid-session.
+    const [owned] = await db.select({ projectId: schema.roles.projectId })
+      .from(schema.roles).where(eq(schema.roles.id, roleId))
+    await api.project.archive({ projectId: owned!.projectId })
+    await db.update(schema.attributeDefinitions).set({ tier: "sensitive" })
+      .where(eq(schema.attributeDefinitions.id, hair!.id))
+    try {
+      const page = await api.deck.next({ sessionId })
+      expect(page.cards).toHaveLength(1)
+      expect(page.exhausted).toBe(true)
+      // A new session with the same filters is still refused.
+      await expect(api.deck.start({ roleId, filters: { attributes: { complexion: { anyOf: ["dark"] } } } }))
+        .rejects.toMatchObject({ code: "BAD_REQUEST" })
+    } finally {
+      await db.update(schema.attributeDefinitions).set({ tier: "standard" })
+        .where(eq(schema.attributeDefinitions.id, hair!.id))
+    }
   })
 
   it("skips a queued talent who went offline or blocked the booker mid-session", async () => {

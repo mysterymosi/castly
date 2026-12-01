@@ -1,7 +1,7 @@
 import { z } from "zod"
 
 import { mediaStatusOutput } from "./media"
-import { roleRequirementsSchema } from "./project"
+import { talentFiltersSchema, type TalentFilters } from "./search"
 import { talentDtoSchema } from "./talent/dto"
 
 export const categoryKindSchema = z.enum(["on_camera", "crew", "production", "events"])
@@ -43,29 +43,7 @@ export const deckPreviewInput = z
 
 export const deckPreviewSchema = z.object({ cards: z.array(deckCardSchema) })
 
-const ids = (max: number) => z.array(z.uuid()).min(1).max(max)
-
-/**
- * The booker's filters (TECH_SPEC §8), the one object stage 1 and, from M8, search both take.
- * Each list matches any of its values; separate fields must all match. A talent with a hidden
- * or unset rate is never removed by `rateDayMax` (PRD §7.3). `attributes` is keyed by attribute
- * definition, shaped like role requirements: sensitive keys need an active role with a brief and
- * are only ever soft preferences, never exclusions.
- */
-export const deckFiltersSchema = z
-  .object({
-    categoryIds: ids(20).optional(),
-    cityIds: ids(50).optional(),
-    regions: z.array(z.string().trim().min(1).max(64)).min(1).max(20).optional(),
-    skillIds: ids(30).optional(),
-    languageIds: ids(30).optional(),
-    accentIds: ids(30).optional(),
-    rateDayMax: z.number().min(0).max(9_999_999_999.99).optional(),
-    hasShowreel: z.literal(true).optional(),
-    minCredits: z.number().int().min(1).max(500).optional(),
-    attributes: roleRequirementsSchema.optional(),
-  })
-  .strict()
+export const deckFiltersSchema = talentFiltersSchema
 
 /** A deck session, optionally for one of the booker's roles, with an optional card goal. */
 export const deckStartInput = z
@@ -128,6 +106,7 @@ export const deckRelaxableFilterSchema = z.enum([
   "rateDayMax",
   "hasShowreel",
   "minCredits",
+  "attributes",
 ])
 
 /**
@@ -137,7 +116,12 @@ export const deckRelaxableFilterSchema = z.enum([
 export const deckPageSchema = z.object({
   cards: z.array(deckQueuedCardSchema),
   exhausted: z.boolean(),
-  suggestions: z.array(z.object({ filter: deckRelaxableFilterSchema, unlocks: z.number().int() })),
+  suggestions: z.array(z.object({
+    filter: deckRelaxableFilterSchema,
+    /** For `attributes`: the one attribute filter to drop. */
+    attributeKey: z.string().optional(),
+    unlocks: z.number().int(),
+  })),
 })
 
 export type CategoryKind = z.infer<typeof categoryKindSchema>
@@ -145,7 +129,7 @@ export type DeckDecision = z.infer<typeof deckDecisionSchema>
 export type DeckCard = z.infer<typeof deckCardSchema>
 export type DeckPreview = z.infer<typeof deckPreviewSchema>
 export type DeckSession = z.infer<typeof deckSessionSchema>
-export type DeckFilters = z.infer<typeof deckFiltersSchema>
+export type DeckFilters = TalentFilters
 export type DeckReason = z.infer<typeof deckReasonSchema>
 export type DeckQueuedCard = z.infer<typeof deckQueuedCardSchema>
 export type DeckPage = z.infer<typeof deckPageSchema>

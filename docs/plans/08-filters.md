@@ -16,6 +16,8 @@ One builder over `talent_search` used by `deck` candidate generation and `search
 
 **Acceptance.** A unit test applies the same filter object to both entry points and gets the same talent id set (ordering may differ).
 
+**Status.** Deck candidate generation, deck refill counts, `search.query` and `search.count` share the same pool builder and `talentFiltersSchema`. Bookers can query a page of talent IDs or request the exact eligible count. The deck still caps its candidate batch and applies its own ranking after selection. Migration `0025` backfills visible standard attributes into `talent_search.attrs` and refreshes them after attribute or definition edits. The Postgres parity test compares the deck's talent ID set, search results and count for the same filter object.
+
 ### 8.2 Progressive-disclosure UI
 
 High-value first: category, location + radius, travel, availability, verification, rate range, language, experience.

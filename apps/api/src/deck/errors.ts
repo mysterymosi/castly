@@ -1,7 +1,7 @@
 export type DeckErrorCode =
   | "unknown_attribute"
   | "sensitive_requires_brief"
-  | "attribute_filter_unavailable"
+  | "invalid_attribute_filter"
   | "session_not_found"
   | "session_ended"
   | "card_not_served"

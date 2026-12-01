@@ -61,7 +61,7 @@ const bookerCode = {
 const deckCode = {
   unknown_attribute: "BAD_REQUEST",
   sensitive_requires_brief: "BAD_REQUEST",
-  attribute_filter_unavailable: "BAD_REQUEST",
+  invalid_attribute_filter: "BAD_REQUEST",
   session_not_found: "NOT_FOUND",
   session_ended: "PRECONDITION_FAILED",
   card_not_served: "BAD_REQUEST",

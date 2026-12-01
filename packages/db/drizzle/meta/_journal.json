@@ -176,6 +176,13 @@
       "when": 1796127494843,
       "tag": "0024_professional_verification_review",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796140882895,
+      "tag": "0025_standard_search_attributes",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import {
   type DeckPage,
   type DeckReason,
   type deckNextInput,
+  type TalentFilters,
 } from "@workspace/schema"
 import { and, asc, eq, exists, inArray, isNull, max, not, sql } from "drizzle-orm"
 import type { z } from "zod"
@@ -71,16 +72,26 @@ async function refill(db: Reader & Pick<Db, "insert">, sessionId: string, scope:
  * Filters whose removal would bring talent back, most first (TECH_SPEC §7.4) — never random
  * padding. Each is counted by resolving the scope again without it (so dropping `categoryIds`
  * falls back to the vertical's categories, as a fresh session would) and skipping everyone this
- * session already queued.
+ * session already queued. Standard attribute filters are suggested one key at a time. Sensitive
+ * ones are soft weights that never exclude anyone, so dropping one would unlock nobody.
  */
 async function relaxations(db: Reader, sessionId: string, scope: CandidateScope) {
   const suggestions: DeckPage["suggestions"] = []
+  const unlocked = async (filters: TalentFilters) => {
+    const relaxed = await resolveCandidateScope(db, scope.bookerId, scope.roleId, filters, scope.seed, "resume")
+    return countCandidates(db, { ...relaxed, excludeQueuedIn: sessionId })
+  }
   for (const filter of deckRelaxableFilterSchema.options) {
-    if (scope.filters[filter] === undefined) continue
+    if (filter === "attributes" || scope.filters[filter] === undefined) continue
     const { [filter]: _dropped, ...rest } = scope.filters
-    const relaxed = await resolveCandidateScope(db, scope.bookerId, scope.roleId, rest, scope.seed)
-    const unlocks = await countCandidates(db, { ...relaxed, excludeQueuedIn: sessionId })
+    const unlocks = await unlocked(rest)
     if (unlocks > 0) suggestions.push({ filter, unlocks })
+  }
+  for (const { key } of scope.standardAttributes) {
+    const { [key]: _dropped, ...attributes } = scope.filters.attributes ?? {}
+    const { attributes: _all, ...rest } = scope.filters
+    const unlocks = await unlocked(Object.keys(attributes).length > 0 ? { ...rest, attributes } : rest)
+    if (unlocks > 0) suggestions.push({ filter: "attributes", attributeKey: key, unlocks })
   }
   return suggestions.sort((a, b) => b.unlocks - a.unlocks)
 }
@@ -107,12 +118,15 @@ export async function nextCards(
     if (!session) throw new DeckError("Deck session not found", "session_not_found")
     if (session.endedAt) throw new DeckError("This deck session has ended", "session_ended")
 
+    // The session's filters passed when it started. If a role was archived or a definition
+    // changed since, drop what no longer passes rather than failing every page.
     const scope = await resolveCandidateScope(
       tx,
       bookerId,
       session.roleId,
       deckFiltersSchema.parse(session.filters),
       session.seed,
+      "resume",
     )
     let unserved = await unservedCount(tx, session.id, bookerId)
     if (unserved - input.limit < REFILL_BELOW) unserved += await refill(tx, session.id, scope)

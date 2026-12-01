@@ -27,8 +27,8 @@ const tsvector = customType<{ data: string }>({
  * source-table triggers call (migration 0007_talent_search_projection). Score columns are
  * written only by the `talent.search-scores` job. Never write either set from request code.
  *
- * `age_*`, `height_cm`, `gender`, `complexion`, and `attrs` stay empty until M8 adds the
- * tier-guarded attribute projection.
+ * `attrs` contains visible, active standard attributes, keyed by definition. Languages and
+ * accents use their existing id arrays. The dedicated legacy attribute columns are unused.
  */
 export const talentSearch = pgTable(
   "talent_search",

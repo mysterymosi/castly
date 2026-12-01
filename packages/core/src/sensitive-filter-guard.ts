@@ -18,7 +18,7 @@ export function checkAttributeFilters(
   tiers: Readonly<Record<string, FilterAttributeTier>>,
   role: { brief: string | null } | null,
 ): AttributeFilterCheck {
-  const unknown = keys.filter((key) => tiers[key] === undefined)
+  const unknown = keys.filter((key) => !Object.hasOwn(tiers, key))
   if (unknown.length > 0) return { ok: false, reason: "unknown_attribute", keys: unknown }
 
   const sensitive = keys.filter((key) => tiers[key] === "sensitive")

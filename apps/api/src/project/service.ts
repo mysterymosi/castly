@@ -11,7 +11,6 @@ import type {
   ProjectSummary,
   Role,
   RoleFormOptions,
-  RoleRequirement,
   RoleRequirements,
   updateProjectInput,
   updateRoleInput,
@@ -19,6 +18,7 @@ import type {
 import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
 import type { z } from "zod"
 
+import { requirementShapeError } from "../taxonomy/requirement-shape.js"
 import { ProjectError } from "./errors.js"
 
 type ProjectRow = typeof schema.projects.$inferSelect
@@ -157,30 +157,6 @@ export async function archiveProject(
     .where(eq(schema.projects.id, projectId))
     .returning()
   return detail(db, row!)
-}
-
-function requirementShapeError(
-  key: string,
-  dataType: string,
-  requirement: RoleRequirement,
-  options: string[] | null,
-): string | null {
-  switch (dataType) {
-    case "number":
-      return "min" in requirement || "max" in requirement
-        ? null
-        : `"${key}" takes a range ({ min, max })`
-    case "boolean":
-      return "equals" in requirement ? null : `"${key}" takes { equals: true | false }`
-    case "select":
-    case "multi_select": {
-      if (!("anyOf" in requirement)) return `"${key}" takes { anyOf: [...] }`
-      const unknown = options ? requirement.anyOf.filter((v) => !options.includes(v)) : []
-      return unknown.length > 0 ? `"${key}" has no option ${unknown.join(", ")}` : null
-    }
-    default:
-      return "anyOf" in requirement ? null : `"${key}" takes { anyOf: [...] }`
-  }
 }
 
 /** Active slugs for a taxonomy-backed attribute: the values a requirement may name. */
