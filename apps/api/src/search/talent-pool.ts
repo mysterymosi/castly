@@ -1,4 +1,5 @@
 import {
+  allowsSensitiveFilters,
   checkAttributeFilters,
   type FilterAttributeTier,
   type ScoringContext,
@@ -123,6 +124,23 @@ async function activeTaxonomySlugs(db: Reader, key: "languages" | "accents", wan
  */
 export type FilterMode = "strict" | "resume"
 
+export async function loadOwnedRole(db: Reader, bookerId: string, roleId: string | null) {
+  if (!roleId) return null
+  const [role] = await db
+    .select({
+      categoryId: schema.roles.categoryId,
+      brief: schema.roles.brief,
+      requirements: schema.roles.requirements,
+      projectStatus: schema.projects.status,
+    })
+    .from(schema.roles)
+    .innerJoin(schema.projects, eq(schema.roles.projectId, schema.projects.id))
+    .where(and(eq(schema.roles.id, roleId), eq(schema.projects.bookerId, bookerId)))
+    .limit(1)
+  if (!role) throw new ProjectError("Role not found", "role_not_found")
+  return { ...role, requirements: role.requirements as RoleRequirements }
+}
+
 /**
  * Resolves the booker, role and filters into a stage 1 scope, and runs the sensitive-attribute
  * guard before anything reaches SQL. Throws `profile_required` without a booker profile and
@@ -148,27 +166,8 @@ export async function resolveTalentPool(
     .limit(1)
   if (!booker) throw new BookerError("Finish your booker profile first", "profile_required")
 
-  let role: {
-    categoryId: string | null
-    brief: string | null
-    requirements: RoleRequirements
-    projectStatus: "active" | "archived"
-  } | null = null
-  if (roleId) {
-    const [owned] = await db
-      .select({
-        categoryId: schema.roles.categoryId,
-        brief: schema.roles.brief,
-        requirements: schema.roles.requirements,
-        projectStatus: schema.projects.status,
-      })
-      .from(schema.roles)
-      .innerJoin(schema.projects, eq(schema.roles.projectId, schema.projects.id))
-      .where(and(eq(schema.roles.id, roleId), eq(schema.projects.bookerId, bookerId)))
-      .limit(1)
-    if (!owned) throw new ProjectError("Role not found", "role_not_found")
-    role = { ...owned, requirements: owned.requirements as RoleRequirements }
-  }
+  const role = await loadOwnedRole(db, bookerId, roleId)
+  const briefed = allowsSensitiveFilters(role)
 
   const attributes = filters.attributes ?? {}
   let keys = Object.keys(attributes)
@@ -177,14 +176,13 @@ export async function resolveTalentPool(
   const tiers: Record<string, FilterAttributeTier> = Object.fromEntries(
     definitions.flatMap(({ key, tier }) => tier === "prohibited" ? [] : [[key, tier] as const]),
   )
-  const guardRole = role?.projectStatus === "active" ? role : null
-  let check = checkAttributeFilters(keys, tiers, guardRole)
+  let check = checkAttributeFilters(keys, tiers, role)
   // Resuming: drop what fails (retired keys first, then sensitive keys without a brief) and check
   // again. Each pass removes at least one key, so this ends.
   while (!check.ok && mode === "resume") {
     const failing = new Set(check.keys)
     keys = keys.filter((key) => !failing.has(key))
-    check = checkAttributeFilters(keys, tiers, guardRole)
+    check = checkAttributeFilters(keys, tiers, role)
   }
   if (!check.ok) {
     const list = check.keys.map((key) => `"${key}"`).join(", ")
@@ -194,6 +192,18 @@ export async function resolveTalentPool(
           `${list} can only be used on an active role with a written brief`,
           "sensitive_requires_brief",
         )
+  }
+
+  const sensitiveAttributes: RoleRequirements = {}
+  for (const key of check.sensitive) {
+    const { dataType, options } = byKey.get(key)!
+    const requirement = attributes[key]!
+    const problem = requirementShapeError(key, dataType, requirement, options)
+    if (problem) {
+      if (mode === "resume") continue
+      throw new DeckError(problem, "invalid_attribute_filter")
+    }
+    sensitiveAttributes[key] = requirement
   }
 
   const standardAttributes: StandardAttribute[] = []
@@ -221,7 +231,7 @@ export async function resolveTalentPool(
   }
   const effectiveAttributes: RoleRequirements = {
     ...Object.fromEntries(standardAttributes.map(({ key, requirement }) => [key, requirement])),
-    ...Object.fromEntries(check.sensitive.map((key) => [key, attributes[key]!])),
+    ...sensitiveAttributes,
   }
   const { attributes: _requested, ...otherFilters } = filters
   const effectiveFilters: TalentFilters = Object.keys(effectiveAttributes).length > 0
@@ -241,10 +251,10 @@ export async function resolveTalentPool(
   // requirement whose definition has since been retired has no tier and drops out.
   const requirements: RoleRequirements = {
     ...role?.requirements,
-    ...Object.fromEntries(check.sensitive.map((key) => [key, attributes[key]!])),
+    ...sensitiveAttributes,
   }
   const scoringRequirements: ScoringRequirement[] = Object.entries(requirements).flatMap(
-    ([key, requirement]) => (Object.hasOwn(tiers, key)
+    ([key, requirement]) => (Object.hasOwn(tiers, key) && (tiers[key] === "standard" || briefed)
       ? [{ key, tier: tiers[key]!, requirement, text: byKey.get(key)?.dataType === "text" }]
       : []),
   )
@@ -261,10 +271,34 @@ export async function resolveTalentPool(
       verticalWeights,
       booker: { cityId: booker.cityId, region: booker.region, country: booker.country },
       role: role
-        ? { briefed: role.projectStatus === "active" && Boolean(role.brief?.trim()), requirements: scoringRequirements }
+        ? { briefed, requirements: scoringRequirements }
         : null,
     },
   }
+}
+
+export type TalentPoolTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0]
+type AuditSource = typeof schema.sensitiveFilterAudit.$inferInsert.source
+
+/**
+ * Logs one use of a briefed role's sensitive preferences. `resultCount` is the number of talent
+ * the use matched in total, never a page size, so rows from every source compare. It may be a
+ * function, so a count only runs when there is something to audit.
+ */
+export async function auditSensitiveFilters(
+  tx: TalentPoolTransaction,
+  scope: TalentPoolScope,
+  source: AuditSource,
+  resultCount: number | (() => Promise<number>),
+  actorId?: string,
+) {
+  const { bookerId, roleId, scoring } = scope
+  if (!roleId || !scoring.role?.briefed) return
+  const sensitive = scoring.role.requirements.filter(({ tier }) => tier === "sensitive")
+  if (sensitive.length === 0) return
+  const attributes = Object.fromEntries(sensitive.map(({ key, requirement }) => [key, requirement]))
+  const count = typeof resultCount === "number" ? resultCount : await resultCount()
+  await tx.insert(schema.sensitiveFilterAudit).values({ bookerId, roleId, attributes, resultCount: count, source, actorId })
 }
 
 const ts = schema.talentSearch

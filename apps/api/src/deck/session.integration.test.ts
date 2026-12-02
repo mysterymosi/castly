@@ -432,9 +432,22 @@ describe("deck.start", () => {
 
   it("rejects sensitive filters without an active briefed role, and never excludes on them", async () => {
     const w = await world()
-    const talent = await liveTalent(w, "sensitive-pool")
+    const [match, miss, hidden, unset] = await Promise.all([
+      liveTalent(w, "sensitive-match"), liveTalent(w, "sensitive-miss"),
+      liveTalent(w, "sensitive-hidden"), liveTalent(w, "sensitive-unset"),
+    ])
+    const pool = [match, miss, hidden, unset].sort()
+    const [definition] = await db.select({ id: schema.attributeDefinitions.id }).from(schema.attributeDefinitions)
+      .where(eq(schema.attributeDefinitions.key, "complexion"))
+    await db.insert(schema.talentAttributes).values([
+      { talentId: match, definitionId: definition!.id, valueText: "deep", isVisible: true },
+      { talentId: miss, definitionId: definition!.id, valueText: "light", isVisible: true },
+      { talentId: hidden, definitionId: definition!.id, valueText: "deep", isVisible: false },
+    ])
     const { userId, api } = await booker(w, "deck-session-sensitive")
-    const complexion = { attributes: { complexion: { anyOf: ["dark"] } } }
+    const complexion = { attributes: { complexion: { anyOf: ["deep"] } } }
+    const audit = schema.sensitiveFilterAudit
+    const auditRows = () => db.select().from(audit).where(eq(audit.bookerId, userId))
 
     await expect(
       api.deck.start({ filters: { ...w.filters, ...complexion } }),
@@ -445,19 +458,106 @@ describe("deck.start", () => {
     await expect(api.deck.start({ roleId: unbriefed, filters: complexion })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     })
+    await expect(api.search.query({ roleId: unbriefed, filters: complexion })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    expect(await auditRows()).toEqual([])
+    expect(await db.select().from(schema.deckSessions).where(eq(schema.deckSessions.bookerId, userId))).toEqual([])
+    // A deleted or foreign role still gets the standard catalog, so the panel keeps working.
+    const missingRole = await api.search.filterOptions({ roleId: "00000000-0000-4000-8000-000000000000" })
+    expect(missingRole.sensitiveAllowed).toBe(false)
+    expect(missingRole.attributes.length).toBeGreaterThan(0)
+    const lockedOptions = await api.search.filterOptions({ roleId: unbriefed })
+    expect(lockedOptions.sensitiveAllowed).toBe(false)
+    expect(lockedOptions.attributes.every(({ tier }) => tier === "standard")).toBe(true)
 
-    // With a brief it is accepted as a preference for scoring: the talent (no complexion on
-    // record) is still queued.
     const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
+    const options = await api.search.filterOptions({ roleId: briefed })
+    expect(options.sensitiveAllowed).toBe(true)
+    expect(options.attributes).toContainEqual(expect.objectContaining({ key: "complexion", tier: "sensitive" }))
+    await expect(api.search.query({ roleId: briefed, filters: { attributes: { complexion: { equals: true } } } }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" })
+    expect(await auditRows()).toEqual([])
+
+    // Force the deck session insert to fail after the audit write. Both writes roll back.
+    await expect(startDeck(db, userId, { roleId: briefed, filters: complexion, goalCount: -1 })).rejects.toThrow()
+    expect(await auditRows()).toEqual([])
+
     const session = await api.deck.start({ roleId: briefed, filters: complexion })
-    expect(await queuedIds(session.sessionId)).toEqual([talent])
-    expect(ids(await api.search.query({ roleId: briefed, filters: complexion }))).toEqual([talent])
+    const queued = await queue(session.sessionId)
+    const byId = new Map(queued.map((row) => [row.talentId, row]))
+    expect(queued.map(({ talentId }) => talentId).sort()).toEqual(pool)
+    expect(Number(byId.get(match)!.score)).toBeGreaterThan(Number(byId.get(unset)!.score))
+    expect(Number(byId.get(unset)!.score)).toBeGreaterThan(Number(byId.get(miss)!.score))
+    expect(byId.get(hidden)!.score).toBe(byId.get(unset)!.score)
+    expect(ids(await api.search.query({ roleId: briefed, filters: complexion })).sort()).toEqual(pool)
+    // Paging writes one audit row per search, on the first page, with the total match count.
+    const auditedBeforePaging = (await auditRows()).length
+    const firstPage = await api.search.query({ roleId: briefed, filters: complexion, limit: 1 })
+    await api.search.query({ roleId: briefed, filters: complexion, limit: 1, cursor: firstPage.nextCursor })
+    const pagingRows = (await auditRows()).slice(auditedBeforePaging)
+    expect(pagingRows).toEqual([expect.objectContaining({ source: "search.query", resultCount: pool.length })])
+    expect(await api.search.count({ roleId: briefed, filters: complexion })).toEqual({ count: pool.length })
+    expect(await auditRows()).toEqual(expect.arrayContaining(["deck.start", "search.query", "search.count"].map((source) =>
+      expect.objectContaining({ source, bookerId: userId, roleId: briefed, attributes: complexion.attributes, resultCount: pool.length }),
+    )))
+
+    const matchingTalent = caller(match)
+    const optedOutTalent = caller(hidden)
+    await matchingTalent.auth.enableMode({ mode: "talent" })
+    await optedOutTalent.auth.enableMode({ mode: "talent" })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    const page = await api.deck.next({ sessionId: session.sessionId })
+    expect(page.cards).toHaveLength(pool.length)
+    expect(page.cards.every((card) => card.reasons.every(({ code }) => code !== "role"))).toBe(true)
+    expect(JSON.stringify(page)).not.toContain("complexion")
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual(["complexion"])
+    expect((await optedOutTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    // The refill before that page queued nobody, so it logged nothing.
+    expect(await auditRows()).not.toContainEqual(expect.objectContaining({ source: "deck.refill" }))
+
+    // Attribution follows the talent's current choice: turning matching off, or clearing the
+    // value, removes it.
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion", isVisible: false })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion", isVisible: true })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual(["complexion"])
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion" })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+
     const [ownedRole] = await db.select({ projectId: schema.roles.projectId })
       .from(schema.roles).where(eq(schema.roles.id, briefed))
     await api.project.archive({ projectId: ownedRole!.projectId })
+    const countBeforeRejection = (await auditRows()).length
     await expect(api.search.query({ roleId: briefed, filters: complexion })).rejects.toMatchObject({
       code: "BAD_REQUEST", message: expect.stringContaining("active role"),
     })
+    expect((await auditRows()).length).toBe(countBeforeRejection)
+
+    // The audit trail outlives the booker profile.
+    await db.delete(schema.bookerProfiles).where(eq(schema.bookerProfiles.userId, userId))
+    expect((await auditRows()).length).toBe(countBeforeRejection)
+  })
+
+  it("keeps a withheld multi-select sensitive value neutral", async () => {
+    const w = await world()
+    const key = `sensitive_multi_${tag()}`
+    const [definition] = await db.insert(schema.attributeDefinitions).values({
+      key, label: "Test sensitive", tier: "sensitive", dataType: "multi_select", options: ["x", "y", "prefer_not_to_say"],
+    }).returning({ id: schema.attributeDefinitions.id })
+    createdAttributeKeys.push(key)
+    const [withheld, unset, mixed] = await Promise.all([
+      liveTalent(w, "sensitive-withheld"), liveTalent(w, "sensitive-multi-unset"), liveTalent(w, "sensitive-mixed"),
+    ])
+    await db.insert(schema.talentAttributes).values([
+      { talentId: withheld, definitionId: definition!.id, valueText: "prefer_not_to_say", isVisible: true },
+      { talentId: mixed, definitionId: definition!.id, valueText: "prefer_not_to_say,y", isVisible: true },
+    ])
+    const { userId, api } = await booker(w, "sensitive-multi-withheld")
+    const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
+    const session = await api.deck.start({ roleId: briefed, filters: { attributes: { [key]: { anyOf: ["x"] } } } })
+    const byId = new Map((await queue(session.sessionId)).map((row) => [row.talentId, row]))
+    // Withholding scores like having nothing on record; a real other answer still counts as a miss.
+    expect(byId.get(withheld)!.score).toBe(byId.get(unset)!.score)
+    expect(Number(byId.get(mixed)!.score)).toBeLessThan(Number(byId.get(unset)!.score))
   })
 
   it("rejects unknown attributes and incorrectly typed standard filters", async () => {
@@ -713,7 +813,7 @@ describe("deck.next", () => {
     const roleId = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
     const { sessionId } = await api.deck.start({
       roleId,
-      filters: { attributes: { complexion: { anyOf: ["dark"] }, hair: { anyOf: ["brown"] } } },
+      filters: { attributes: { complexion: { anyOf: ["deep"] }, hair: { anyOf: ["brown"] } } },
     })
     expect((await api.deck.next({ sessionId, limit: 1 })).cards).toHaveLength(1)
 
@@ -728,7 +828,7 @@ describe("deck.next", () => {
       expect(page.cards).toHaveLength(1)
       expect(page.exhausted).toBe(true)
       // A new session with the same filters is still refused.
-      await expect(api.deck.start({ roleId, filters: { attributes: { complexion: { anyOf: ["dark"] } } } }))
+      await expect(api.deck.start({ roleId, filters: { attributes: { complexion: { anyOf: ["deep"] } } } }))
         .rejects.toMatchObject({ code: "BAD_REQUEST" })
     } finally {
       await db.update(schema.attributeDefinitions).set({ tier: "standard" })

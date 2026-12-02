@@ -10,6 +10,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  text,
   unique,
   uniqueIndex,
   uuid,
@@ -33,6 +34,7 @@ export type DeckReason = {
   code: string
   contribution: number
   detail?: Record<string, string | readonly string[]>
+  privateContribution?: true
 }
 
 /**
@@ -83,6 +85,8 @@ export const deckQueue = pgTable(
       .references(() => talentProfiles.userId, { onDelete: "cascade" }),
     score: numeric("score", { precision: 10, scale: 4 }).notNull(),
     reasons: jsonb("reasons").$type<DeckReason[]>().notNull().default(sql`'[]'::jsonb`),
+    /** Keys that helped this card's role score, available only to the talent who was shown. */
+    sensitiveMatches: text("sensitive_matches").array().notNull().default(sql`ARRAY[]::text[]`),
     servedAt: timestamptz("served_at"),
   },
   (table) => [

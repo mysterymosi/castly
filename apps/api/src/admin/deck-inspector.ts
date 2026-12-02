@@ -16,6 +16,7 @@ import { deckCard, type Card } from "../deck/preview.js"
 import { loadRankingRows, rankingConfigFromRows } from "../deck/ranking-weights.js"
 import { reasonTexter } from "../deck/reason-text.js"
 import { newSeed, rankCandidatesInDetail } from "../deck/session.js"
+import { auditSensitiveFilters } from "../search/talent-pool.js"
 import { AdminError } from "./errors.js"
 import { assertRankingSetting } from "./ranking-settings.js"
 
@@ -126,21 +127,25 @@ async function cardsFor(db: Db, viewerId: string, talentIds: string[]) {
 }
 
 /**
- * Stages 1–3 as `deck.start` runs them for this booker, role and filters, writing nothing.
+ * Stages 1–3 as `deck.start` runs them for this booker, role and filters, without opening a session.
  * Each row carries stage 2's components, the exposure penalty and exploration flag from stage 3,
  * and the `reasons` that `deck.start` would store for it, so a position can be explained.
  * `overrides` replace stored settings for this run only.
  */
-export async function runInspectorDeck(db: Db, input: z.output<typeof adminDeckRunInput>) {
+export async function runInspectorDeck(db: Db, actorId: string, input: z.output<typeof adminDeckRunInput>) {
   await bookerSummary(db, input.bookerId)
   for (const o of input.overrides) assertRankingSetting(o.key, o.value)
 
   const seed = input.seed ?? newSeed()
   const stored = await loadRankingRows(db)
   const rows = [...stored, ...input.overrides]
-  const scope = await resolveCandidateScope(db, input.bookerId, input.roleId, input.filters, seed)
   const config = rankingConfigFromRows(rows)
-  const { scored, ranked, exposureThreshold } = await rankCandidatesInDetail(db, scope, config)
+  const { scope, scored, ranked, exposureThreshold } = await db.transaction(async (tx) => {
+    const scope = await resolveCandidateScope(tx, input.bookerId, input.roleId, input.filters, seed)
+    const details = await rankCandidatesInDetail(tx, scope, config)
+    await auditSensitiveFilters(tx, scope, "admin.deck.run", details.ranked.length, actorId)
+    return { scope, ...details }
+  })
 
   const scoreRank = new Map(scored.map((c, i) => [c.talentId, i]))
   const top = ranked.slice(0, input.limit)

@@ -29,7 +29,8 @@ function splitUnit(label: string) {
 type Entry = { value: string | boolean; isVisible: boolean }
 
 function savedEntry(definition: AttributeDefinitionOption, stored: Stored | undefined): Entry {
-  const isVisible = stored?.isVisible ?? true
+  // Sensitive details are only used for matching once the talent turns that on.
+  const isVisible = stored?.isVisible ?? definition.tier !== "sensitive"
   if (definition.dataType === "boolean") return { value: stored?.valueBool ?? false, isVisible }
   return { value: stored?.valueText ?? (stored?.valueNum != null ? String(stored.valueNum) : ""), isVisible }
 }
@@ -136,6 +137,8 @@ export function AttributesEditor({ state }: { state: StudioState }) {
   )
   const standard = applicable.filter((d) => d.tier === "standard")
   const sensitive = applicable.filter((d) => d.tier === "sensitive")
+  const labels = new Map(state.editor.attributeDefinitions.map(({ key, label }) => [key, label]))
+  const matched = state.editor.sensitiveMatches
   const stored = new Map(state.editor.attributes.map((a) => [a.definitionId, a]))
   const savedEntries = Object.fromEntries(
     applicable.map((d) => [d.id, savedEntry(d, stored.get(d.id))])
@@ -183,6 +186,10 @@ export function AttributesEditor({ state }: { state: StudioState }) {
             error={errors[definition.id]}
             onChange={(value) => patch(definition.id, { value })}
           />
+          {definition.tier === "sensitive" && hasValue(entry) ? (
+            <ToggleRow label={`Use ${definition.label.toLowerCase()} for role matching`} value={entry.isVisible}
+              onChange={(isVisible) => patch(definition.id, { isVisible })} />
+          ) : null}
         </View>
         {hideable && hasValue(entry) ? (
           <IconButton
@@ -224,13 +231,18 @@ export function AttributesEditor({ state }: { state: StudioState }) {
           <Card className="flex-row gap-3">
             <Icon name="lock" size={18} tone="textMuted" />
             <Text variant="footnote" tone="muted" className="flex-1">
-              Never shown on your page and never used to rank you. Only used to match you when a
-              booker filters a role that has a written brief. Leave any of these empty.
+              These details stay off your public profile. You can allow each one to help match you to roles with a written brief.
             </Text>
           </Card>
           <View className="gap-5">{sensitive.map((d) => row(d, { hideable: false }))}</View>
         </FieldGroup>
       ) : null}
+      <FieldGroup title="Used in role matching">
+        <Text variant="footnote" tone="muted">{matched.length > 0
+          ? "These private details helped surface your profile in a booker’s deck."
+          : "Private details that help surface your profile in a booker’s deck will appear here."}</Text>
+        {matched.map((key) => <Text key={key} variant="body">{labels.get(key) ?? humanize(key)}</Text>)}
+      </FieldGroup>
     </EditorScreen>
   )
 }

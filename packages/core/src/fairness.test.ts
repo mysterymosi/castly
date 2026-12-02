@@ -30,6 +30,7 @@ const card = (talentId: string, fields: Partial<ScoredCandidate> = {}): ScoredCa
   boost: 0,
   score: 1,
   reasons: [],
+  sensitiveMatches: [],
   components: {
     vertical: 0,
     geo: 0,

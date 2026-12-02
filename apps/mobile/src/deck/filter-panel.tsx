@@ -260,17 +260,21 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
   const [ranges, setRanges] = useState(() => initialRanges(initial))
   const [tab, setTab] = useState<Tab>("Basic")
   const [editorId, setEditorId] = useState<string | null>(null)
-  const options = useQuery(trpcQuery.search.filterOptions.queryOptions(undefined, { staleTime: 60_000 }))
+  const options = useQuery(trpcQuery.search.filterOptions.queryOptions({ roleId }, { staleTime: 60_000 }))
   const catalog = options.data
   // A crew-only search can't be narrowed by height: hide attributes outside the chosen categories.
-  const hidden = useMemo(() => new Set((catalog?.attributes ?? [])
-    .filter((definition) => !appliesTo(definition, draft.categoryIds))
-    .map(({ key }) => key)), [catalog, draft.categoryIds])
+  const hidden = useMemo(() => {
+    if (!catalog) return new Set<string>()
+    const visible = new Set(catalog.attributes.filter((def) => appliesTo(def, draft.categoryIds)).map(({ key }) => key))
+    const keys = [...Object.keys(draft.attributes ?? {}), ...Object.keys(ranges),
+      ...catalog.attributes.map(({ key }) => key), "playing_age_min", "playing_age_max"]
+    return new Set(keys.filter((key) => key !== "rate" && key !== "age" && !visible.has(key)))
+  }, [catalog, draft.attributes, draft.categoryIds, ranges])
   const result = useMemo(() => buildFilters(draft, ranges, hidden), [draft, ranges, hidden])
   const filters = result?.success ? result.data : null
   const [countFilters, setCountFilters] = useState(filters)
   const count = useQuery(trpcQuery.search.count.queryOptions({ roleId, filters: countFilters ?? {} }, {
-    enabled: filters !== null && filters === countFilters,
+    enabled: Boolean(catalog) && filters !== null && filters === countFilters,
     placeholderData: keepPreviousData,
     retry: false,
   }))
@@ -402,9 +406,9 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
     return options.filter(({ id }) => ids?.includes(id)).map(({ name }) => name).join(", ") || undefined
   }
 
-  function attributeEditor(key: string, icon: IconName): FilterEditor[] {
+  function attributeEditor(key: string, icon: IconName, tier: "standard" | "sensitive" = "standard"): FilterEditor[] {
     const definition = attributes.get(key)
-    if (!definition || hidden.has(key)) return []
+    if (definition?.tier !== tier || hidden.has(key)) return []
     const value = draft.attributes?.[key]
     return [{
       id: key, title: definition.label, icon, content: attributeControl(definition),
@@ -479,7 +483,9 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
     ...attributeEditor("software", "layers"),
     ...attributeEditor("genres", "film"),
   ] : []
-  const editor = [...basicEditors, ...onCamera, ...crew].find(({ id }) => id === editorId)
+  const sensitive = catalog?.attributes.flatMap(({ key, tier }) =>
+    tier === "sensitive" ? attributeEditor(key, "lock", tier) : []) ?? []
+  const editor = [...basicEditors, ...onCamera, ...crew, ...sensitive].find(({ id }) => id === editorId)
 
   function row(item: FilterEditor) {
     return <FilterRow key={item.id} editor={item} onOpen={() => setEditorId(item.id)} />
@@ -555,15 +561,19 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
                 <>
                   <Section title="On-camera">{onCamera.map(row)}</Section>
                   <Section title="Crew">{crew.map(row)}</Section>
-                  <Section title="Sensitive attributes">
-                    <View className="flex-row items-center gap-3 rounded-lg border border-border bg-surfaceMuted p-3">
-                      <Icon name="lock" size={19} tone="textMuted" />
-                      <View className="flex-1 gap-0.5">
-                        <Text variant="label">Gender, measurements and complexion</Text>
-                        <Text variant="footnote" tone="muted">Available when role-based audit logging is enabled.</Text>
+                  {catalog.sensitiveAllowed ? (
+                    sensitive.length > 0 ? <Section title="Sensitive attributes">
+                      <Text variant="footnote" tone="muted">These preferences affect the order of your role’s deck. Castly logs their use.</Text>
+                      {sensitive.map(row)}
+                    </Section> : null
+                  ) : (
+                    <Section title="Sensitive attributes">
+                      <View className="flex-row items-center gap-3 rounded-lg border border-border bg-surfaceMuted p-3">
+                        <Icon name="lock" size={19} tone="textMuted" />
+                        <Text variant="footnote" tone="muted" className="flex-1">Select an active role with a written brief to use these preferences.</Text>
                       </View>
-                    </View>
-                  </Section>
+                    </Section>
+                  )}
                 </>
               )
             ) : options.isError || options.fetchStatus === "paused" ? (

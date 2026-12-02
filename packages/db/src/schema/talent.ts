@@ -171,6 +171,11 @@ export const talentAttributes = pgTable(
     valueText: text("value_text"),
     valueNum: numeric("value_num"),
     valueBool: boolean("value_bool"),
+    /**
+     * Standard attributes: shown on the profile. Sensitive ones: the talent agreed to their use in
+     * briefed role matching. That consent is opt-in, so sensitive rows are written false unless the
+     * talent turns it on (`setTalentAttribute`).
+     */
     isVisible: boolean("is_visible").notNull().default(true),
   },
   (table) => [

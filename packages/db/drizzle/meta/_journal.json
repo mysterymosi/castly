@@ -190,6 +190,20 @@
       "when": 1796143484747,
       "tag": "0026_search_travel_availability",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796152571616,
+      "tag": "0027_sensitive_filter_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796230335338,
+      "tag": "0028_sensitive_consent_audit_retention",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 # M8 — Filters
 
-**Goal.** Sensitive filters cannot run without an active briefed role, and every attempt is audited in the same transaction as the query. Hidden rates never disappear from results.
+**Goal.** Sensitive filters cannot run without an active briefed role, and every allowed use is audited in the same transaction as the query. Hidden rates never disappear from results.
 
 **Depends on.** M5 — `talent_search`, candidate query builder, deck sessions with optional `role_id`.
 
@@ -30,7 +30,7 @@ Live result count as filters change.
 
 **Acceptance.** Changing category updates the count without waiting for a full deck restart. Over-constrained filters show a low count, not a spinner forever.
 
-**Status.** Discover opens a filter panel with common controls in Basic and on-camera and crew options in Advanced. Filter rows open bottom sheets, travel and verification use switches, and location radius and playing age have sliders. A debounced `search.count` reads the draft. Applying it starts the filtered deck, and closing the panel discards the draft. Migration `0026` projects travel willingness and booked months, backfills existing profiles, and adds coordinates for the seeded city centres. A selected month includes available and partly available talent. Verification uses a current approved ID check. Sensitive controls are visible and disabled pending the audit path in 8.4.
+**Status.** Discover opens a filter panel with common controls in Basic and on-camera and crew options in Advanced. Filter rows open bottom sheets, travel and verification use switches, and location radius and playing age have sliders. A debounced `search.count` reads the draft. Applying it starts the filtered deck, and closing the panel discards the draft. Migration `0026` projects travel willingness and booked months, backfills existing profiles, and adds coordinates for the seeded city centres. A selected month includes available and partly available talent. Verification uses a current approved ID check. An active role with a written brief unlocks the sensitive preferences in Advanced (8.4).
 
 ### 8.3 Rate privacy
 
@@ -49,6 +49,8 @@ Talent-visible: which of their attributes were used to surface them.
 **Acceptance.** Integration test: sensitive filter without a brief is rejected and **no** audit row **or** a rejection row — specify reject with no query execution. With a brief, query runs and audit row exists with `booker_id`, `role_id`, attributes, `result_count`. Killing the request between query and audit is impossible because they share a transaction.
 
 Property test: sensitive keys never appear as hard exclusions.
+
+**Status.** Sensitive preferences require the booker's own role in an active project with a non-blank brief. Rejected requests stop before the candidate query and create no audit row. Allowed search queries (once per search, on the first page), counts, deck starts, refills that queue someone, and inspector replays write to `sensitive_filter_audit` in the transaction that runs the query. Each row records the role, booker, sensitive criteria, source, and the total result count. Audit rows have no foreign keys to the booker or role, so they survive either being deleted. Inspector replays also record the operator. Search pages retain their quality order and counts include all eligible candidates. In the deck, sensitive preferences contribute only to the role score. Missing, withheld ("prefer not to say") and not-consented values are neutral, and candidates who miss the preference remain eligible. Matching on a private attribute is opt-in per value in Studio; migration `0028` withdrew consent from values saved before 8.4. Studio lists the private attributes that fully matched on a served card, limited to ones the talent still has saved and allowed. Booker-facing cards omit the sensitive score and attribution. Migration `0027` creates the private audit table and stores attribution on queued cards.
 
 ### 8.5 Saved filters
 

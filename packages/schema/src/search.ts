@@ -41,15 +41,19 @@ export const searchCountInput = searchScopeInput.default({ roleId: null, filters
 export const searchCountSchema = z.object({ count: z.number().int().nonnegative() })
 
 const option = z.object({ id: z.uuid(), name: z.string() })
+export const searchFilterOptionsInput = z.object({ roleId: z.uuid().nullable().default(null) }).default({ roleId: null })
+
 export const searchFilterOptionsSchema = z.object({
   categories: z.array(option.extend({ kind: z.enum(["on_camera", "crew", "production", "events"]) })),
   cities: z.array(option.extend({ supportsRadius: z.boolean() })),
   skills: z.array(option),
   languages: z.array(option),
   accents: z.array(option),
+  sensitiveAllowed: z.boolean(),
   attributes: z.array(z.object({
     key: z.string(),
     label: z.string(),
+    tier: z.enum(["standard", "sensitive"]),
     dataType: z.enum(["text", "number", "boolean", "select", "multi_select"]),
     options: z.array(z.string()).nullable(),
     /** Categories the attribute describes. Empty means every category. */

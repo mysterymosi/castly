@@ -196,6 +196,17 @@ async function loadEditor(
     .where(eq(schema.attributeDefinitions.active, true))
     .orderBy(asc(schema.attributeDefinitions.label))
 
+  // Attribution covers only details the talent still has saved and still allows for matching:
+  // turning a detail off, or clearing it, removes it from this list.
+  const consented = new Set(attributes.filter((a) => a.isVisible).flatMap((a) => {
+    const definition = definitions.find((d) => d.id === a.definitionId)
+    return definition?.tier === "sensitive" ? [definition.key] : []
+  }))
+  const queue = schema.deckQueue
+  const matched = await db.selectDistinct({ key: sql<string>`unnest(${queue.sensitiveMatches})` })
+    .from(queue)
+    .where(and(eq(queue.talentId, userId), sql`${queue.servedAt} is not null`, sql`cardinality(${queue.sensitiveMatches}) > 0`))
+
   const languageOptions = await db
     .select({ id: schema.languages.id, name: schema.languages.name, slug: schema.languages.slug })
     .from(schema.languages)
@@ -232,6 +243,7 @@ async function loadEditor(
       valueBool: a.valueBool,
       isVisible: a.isVisible,
     })),
+    sensitiveMatches: matched.map(({ key }) => key).filter((key) => consented.has(key)).sort(),
     attributeDefinitions: definitions.flatMap((d) =>
       // `prohibited` cannot be stored (DB check); taxonomy keys have their own editors.
       d.tier === "prohibited" || isTaxonomyAttributeKey(d.key)

@@ -293,6 +293,14 @@ describe("studio content", () => {
     expect(afterSensitive.qualityScore).toBe(baseline.qualityScore)
     // The default template has an Attributes section; a sensitive value adds nothing to it.
     expect(sensitive.talent.content.attributes).toEqual([])
+    // Role matching on a sensitive value is opt-in: saving one leaves it off until turned on, and
+    // changing the value later keeps the talent's choice.
+    const complexion = definition(state, "complexion")
+    const stored = (s: typeof sensitive) => s.editor.attributes.find((a) => a.definitionId === complexion.id)
+    expect(stored(sensitive)).toMatchObject({ valueText: "deep", isVisible: false })
+    await api.talent.attributes.set({ definitionKey: "complexion", isVisible: true })
+    expect(stored(await api.talent.attributes.set({ definitionKey: "complexion", valueText: "medium" })))
+      .toMatchObject({ valueText: "medium", isVisible: true })
 
     await expect(
       api.talent.attributes.set({ definitionKey: "hair", valueText: "purple" })

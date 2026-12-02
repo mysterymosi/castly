@@ -70,5 +70,6 @@ export const rlsTables = [
   "notification_prefs",
   "push_notifications",
   "blocks",
+  "sensitive_filter_audit",
   "verifications",
 ] as const

@@ -79,6 +79,7 @@ export {
 } from "./portfolio-layout.js"
 export { releaseFromEnv } from "./release.js"
 export {
+  allowsSensitiveFilters,
   checkAttributeFilters,
   type AttributeFilterCheck,
   type FilterAttributeTier,

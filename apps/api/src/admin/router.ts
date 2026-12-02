@@ -58,7 +58,7 @@ export const adminRouter = router({
       .query(({ ctx, input }) => callProcedure(() => searchBookers(ctx.db, input.query))),
   }),
 
-  /** Deck inspector (TECH_SPEC §19): why each card ranked where it did. Nothing here writes. */
+  /** Deck inspector (TECH_SPEC §19): why each card ranked where it did. Sensitive replays are audited. */
   deck: router({
     booker: adminProcedure
       .input(adminBookerIdInput)
@@ -68,7 +68,7 @@ export const adminRouter = router({
     run: adminProcedure
       .input(adminDeckRunInput)
       .output(adminDeckRunSchema)
-      .query(({ ctx, input }) => callProcedure(() => runInspectorDeck(ctx.db, input))),
+      .query(({ ctx, input }) => callProcedure(() => runInspectorDeck(ctx.db, ctx.userId, input))),
 
     session: adminProcedure
       .input(adminDeckSessionInput)

@@ -1,3 +1,4 @@
+import { allowsSensitiveFilters } from "@workspace/core"
 import type { Db } from "@workspace/db"
 import { schema } from "@workspace/db"
 import {
@@ -197,7 +198,7 @@ async function validateRequirements(db: Db, requirements: RoleRequirements, brie
       : definition.options
     const problem = requirementShapeError(key, definition.dataType, requirements[key]!, options)
     if (problem) throw new ProjectError(problem, "invalid_requirement")
-    if (definition.tier !== "standard" && brief === null) {
+    if (definition.tier !== "standard" && !allowsSensitiveFilters({ brief, projectStatus: "active" })) {
       throw new ProjectError(
         `"${key}" is a sensitive attribute: write a brief for this role before requiring it`,
         "sensitive_requires_brief",

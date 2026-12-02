@@ -6,6 +6,7 @@ import { schema } from "@workspace/db"
 import type { DeckSession, deckStartInput } from "@workspace/schema"
 import type { z } from "zod"
 
+import { auditSensitiveFilters } from "../search/talent-pool.js"
 import { generateCandidates, resolveCandidateScope, type CandidateScope, type Reader } from "./candidates.js"
 import { exposureThreshold } from "./exposure.js"
 import { loadRankingConfig, type RankingConfig } from "./ranking-weights.js"
@@ -41,6 +42,7 @@ export function queueRows(sessionId: string, ranked: readonly FairCandidate[], s
     talentId: card.talentId,
     score: card.score.toFixed(4),
     reasons: card.reasons,
+    sensitiveMatches: card.sensitiveMatches,
   }))
 }
 
@@ -55,10 +57,10 @@ export async function startDeck(
   input: z.output<typeof deckStartInput>,
   seed = newSeed(),
 ): Promise<DeckSession> {
-  const scope = await resolveCandidateScope(db, bookerId, input.roleId, input.filters, seed)
-  const ranked = await rankCandidates(db, scope)
-
   return db.transaction(async (tx) => {
+    const scope = await resolveCandidateScope(tx, bookerId, input.roleId, input.filters, seed)
+    const ranked = await rankCandidates(tx, scope)
+    await auditSensitiveFilters(tx, scope, "deck.start", ranked.length)
     const [session] = await tx
       .insert(schema.deckSessions)
       .values({
