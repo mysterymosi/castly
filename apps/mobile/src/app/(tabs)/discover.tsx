@@ -203,7 +203,7 @@ export default function DiscoverScreen() {
     )
   }
   const filterPanel = filtersOpen ? (
-    <FilterPanel initial={filters} roleId={roleId} onClose={() => setFiltersOpen(false)}
+    <FilterPanel key={filterKey} initial={filters} roleId={roleId} onClose={() => setFiltersOpen(false)}
       onApply={(next) => {
         lastDecided.current = null
         setFiltersByRole((current) => ({ ...current, [filterKey]: next }))

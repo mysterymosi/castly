@@ -14,12 +14,14 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle
 import { ProjectError } from "../project/errors.js"
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router } from "../trpc/trpc.js"
+import { savedFiltersRouter } from "./saved-filters.js"
 import { auditSensitiveFilters, countTalentPool, isRateOnRequest, loadOwnedRole, resolveTalentPool, talentPoolQuery } from "./talent-pool.js"
 
 const ts = schema.talentSearch
 const { categories, cities, skills, languages, accents, attributeDefinitions: defs } = schema
 
 export const searchRouter = router({
+  savedFilters: savedFiltersRouter,
   filterOptions: bookerProcedure.input(searchFilterOptionsInput).output(searchFilterOptionsSchema)
     .query(({ ctx: { db, userId }, input }) => callProcedure(async () => {
     // Options are a catalog, not an access check: a deleted or foreign role just means standard

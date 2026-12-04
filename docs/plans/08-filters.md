@@ -58,6 +58,8 @@ Property test: sensitive keys never appear as hard exclusions.
 
 **Acceptance.** Save "Lagos actresses 20s Yoruba", apply to a new role.
 
+**Status.** Discover → Filters → Saved filters lets bookers save the current draft, load a named set into another role's draft, rename it, replace its criteria, or delete it. Apply filters uses the destination role's rules. The panel flags attributes it skips when they are unavailable in that role. The saved set keeps them, including when it is replaced from that role. Names are unique per booker, ignoring case, and a booker can keep up to 50 sets. A set saved under an older filter schema still lists, marked out of date, and can be renamed, replaced or deleted. Saving with a role that no longer exists falls back to no role. Migrations `0029` and `0030` store sets per booker so they can be reused across projects. Integration tests cover the named example, cross-project reuse, ownership, the sensitive-filter guard, unique names, the cap, kept attributes, out-of-date sets and missing roles.
+
 ### 8.6 Live counts performance
 
 Exact `count(*)` under 5,000 estimate; above that, planner estimate via `EXPLAIN (FORMAT JSON)` rendered as "1,000+". Statement timeout 200ms. p95 `search.count` &lt; 300ms.

@@ -40,6 +40,40 @@ const searchScopeInput = z.object({
 export const searchCountInput = searchScopeInput.default({ roleId: null, filters: {} })
 export const searchCountSchema = z.object({ count: z.number().int().nonnegative() })
 
+export const savedFilterNameSchema = z.string().trim().min(1, "Enter a name").max(80)
+export const savedFilterIdInput = z.object({ id: z.uuid() })
+export const savedFilterSchema = savedFilterIdInput.extend({
+  name: savedFilterNameSchema,
+  filters: talentFiltersSchema,
+})
+export type SavedFilter = z.infer<typeof savedFilterSchema>
+
+/**
+ * A listed set. `filters` is null when the stored criteria no longer fit today's filter schema;
+ * such a set can still be renamed, replaced or deleted, just not loaded.
+ */
+export const savedFilterListItemSchema = savedFilterIdInput.extend({
+  name: savedFilterNameSchema,
+  filters: talentFiltersSchema.nullable(),
+})
+export type SavedFilterListItem = z.infer<typeof savedFilterListItemSchema>
+
+const savedFilterContext = z.object({ roleId: z.uuid().nullable().default(null) })
+export const createSavedFilterInput = savedFilterContext.extend({
+  name: savedFilterNameSchema,
+  filters: talentFiltersSchema,
+}).strict()
+export const updateSavedFilterInput = savedFilterContext.extend({
+  id: z.uuid(),
+  name: savedFilterNameSchema.optional(),
+  filters: talentFiltersSchema.optional(),
+  /**
+   * With `filters`: attribute keys the booker couldn't edit here (unavailable for this role or
+   * these categories). The stored set's values for them are kept rather than dropped.
+   */
+  keepAttributes: z.array(z.string().max(64)).max(30).optional(),
+}).strict().refine(({ name, filters }) => name !== undefined || filters !== undefined, "Provide a name or filters")
+
 const option = z.object({ id: z.uuid(), name: z.string() })
 export const searchFilterOptionsInput = z.object({ roleId: z.uuid().nullable().default(null) }).default({ roleId: null })
 

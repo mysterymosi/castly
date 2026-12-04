@@ -53,6 +53,7 @@ export const rlsTables = [
   "profile_delegates",
   "talent_search",
   "booker_profiles",
+  "saved_filters",
   "projects",
   "roles",
   "shortlists",

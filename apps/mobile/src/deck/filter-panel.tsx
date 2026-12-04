@@ -23,6 +23,7 @@ import { ScreenHeader } from "@/components/ui/screen-header"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { TextField } from "@/components/ui/text-field"
+import { SavedFilters } from "@/deck/saved-filters"
 import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
 import { trpcQuery } from "@/trpc/query-client"
@@ -79,15 +80,21 @@ function appliesTo(definition: SearchFilterOptions["attributes"][number], catego
 /** `hidden`: attribute keys that don't apply to the selected categories. Their values are dropped. */
 function buildFilters(draft: TalentFilters, ranges: Ranges, hidden: ReadonlySet<string>) {
   const attributes = { ...draft.attributes }
-  const { rateDayMin: _min, rateDayMax: _max, attributes: _attributes, ...rest } = draft
+  const { attributes: _attributes, ...rest } = draft
   const filters = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined)) as TalentFilters
+  // Controls only write changed ranges. Saved sets may contain bounds the sliders don't represent.
+  const initial = initialRanges(draft)
   for (const [key, value] of Object.entries(ranges)) {
     if (!value || hidden.has(key) || (key === "age" && hidden.has("playing_age_min") && hidden.has("playing_age_max"))) continue
+    const original = initial[key] ?? emptyRange
+    if (original.min === value.min && original.max === value.max) continue
     const min = numeric(value.min)
     const max = numeric(value.max)
     if ((min !== undefined && !Number.isFinite(min)) || (max !== undefined && !Number.isFinite(max)) ||
       (min !== undefined && max !== undefined && min > max)) return null
     if (key === "rate") {
+      delete filters.rateDayMin
+      delete filters.rateDayMax
       if (min !== undefined) filters.rateDayMin = min
       if (max !== undefined) filters.rateDayMax = max
     } else if (key === "age") {
@@ -260,6 +267,7 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
   const [ranges, setRanges] = useState(() => initialRanges(initial))
   const [tab, setTab] = useState<Tab>("Basic")
   const [editorId, setEditorId] = useState<string | null>(null)
+  const [loadedName, setLoadedName] = useState<string | null>(null)
   const options = useQuery(trpcQuery.search.filterOptions.queryOptions({ roleId }, { staleTime: 60_000 }))
   const catalog = options.data
   // A crew-only search can't be narrowed by height: hide attributes outside the chosen categories.
@@ -485,7 +493,17 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
   ] : []
   const sensitive = catalog?.attributes.flatMap(({ key, tier }) =>
     tier === "sensitive" ? attributeEditor(key, "lock", tier) : []) ?? []
-  const editor = [...basicEditors, ...onCamera, ...crew, ...sensitive].find(({ id }) => id === editorId)
+  const savedEditor: FilterEditor = {
+    id: "saved-filters", title: "Saved filters", icon: "bookmark",
+    content: <SavedFilters roleId={roleId} current={catalog ? filters : null} unavailable={hidden} onLoad={(saved) => {
+      setDraft(saved.filters)
+      setRanges(initialRanges(saved.filters))
+      setLoadedName(saved.name)
+      setEditorId(null)
+    }} />,
+  }
+  const editor = [savedEditor, ...basicEditors, ...onCamera, ...crew, ...sensitive].find(({ id }) => id === editorId)
+  const skippedAttributes = loadedName && Object.keys(draft.attributes ?? {}).some((key) => hidden.has(key))
 
   function row(item: FilterEditor) {
     return <FilterRow key={item.id} editor={item} onOpen={() => setEditorId(item.id)} />
@@ -523,7 +541,7 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
                 </View>
               ) : null}
               <View className="flex-row gap-3">
-                <Button label="Clear all" variant="secondary" onPress={() => { setDraft({}); setRanges({}) }} />
+                <Button label="Clear all" variant="secondary" onPress={() => { setDraft({}); setRanges({}); setLoadedName(null) }} />
                 <View className="flex-1">
                   <Button label="Apply filters" disabled={!ready || !catalog}
                     onPress={() => { if (ready && filters) onApply(filters) }} />
@@ -531,6 +549,15 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
               </View>
             </View>}
           >
+            <Button label="Saved filters" icon="bookmark" variant="secondary" onPress={() => setEditorId(savedEditor.id)} />
+            {loadedName ? (
+              <View className="gap-1" accessibilityLiveRegion="polite">
+                <Text variant="body-strong">Loaded “{loadedName}”</Text>
+                {skippedAttributes ? <Text variant="footnote" tone="muted">
+                  Some saved attributes are unavailable for this role and will be skipped.
+                </Text> : null}
+              </View>
+            ) : null}
             {catalog ? (
               tab === "Basic" ? (
                 <>

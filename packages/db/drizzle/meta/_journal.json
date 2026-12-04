@@ -204,6 +204,20 @@
       "when": 1796230335338,
       "tag": "0028_sensitive_consent_audit_retention",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796231224185,
+      "tag": "0029_saved_filters",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796386848622,
+      "tag": "0030_saved_filters_names_timestamps",
+      "breakpoints": true
     }
   ]
 }
