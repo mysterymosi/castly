@@ -265,6 +265,72 @@ describe("deck.start", () => {
     expect(ids(await api.search.query({ filters: w.filters }))).toEqual([visible])
   })
 
+  it("searches bios and credits with the same keywords in results, counts and decks", async () => {
+    const w = await world()
+    const creditCity = await city()
+    const bioMatch = await liveTalent(w, "keyword-bio")
+    const creditMatch = await liveTalent(w, "keyword-credit", { cityId: creditCity })
+    await liveTalent(w, "keyword-unrelated")
+    await db.update(schema.talentProfiles).set({ bio: "Trained at Lufodo Academy" })
+      .where(eq(schema.talentProfiles.userId, bioMatch))
+    const [credit] = await db.insert(schema.credits).values({
+      talentId: creditMatch, title: "A Lufodo Production", roleName: "Lead", productionCompany: "Stagehouse",
+    }).returning({ id: schema.credits.id })
+    const { api } = await booker(w, "deck-session-keywords")
+
+    const filters = { ...w.filters, query: "  LUFODO  " }
+    const matches = [bioMatch, creditMatch].sort()
+    expect(ids(await api.search.query({ filters })).sort()).toEqual(matches)
+    expect(await api.search.count({ filters })).toEqual({ count: 2 })
+    const session = await api.deck.start({ filters })
+    expect((await queuedIds(session.sessionId)).sort()).toEqual(matches)
+    const page = await api.deck.next({ sessionId: session.sessionId })
+    expect(page.suggestions).toContainEqual({ filter: "query", unlocks: 1 })
+    expect(ids(await api.search.query({ filters: { ...filters, cityIds: [creditCity] } }))).toEqual([creditMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"Lufodo Academy"' } }))).toEqual([bioMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: "Lufodo -Academy" } }))).toEqual([creditMatch])
+    expect(await api.search.count({ filters: { ...filters, query: "  " } })).toEqual({ count: 3 })
+
+    // Punctuation alone, as when starting to type "-Academy", is no query rather than no match.
+    for (const query of ["-", '"', "!!"]) {
+      expect(await api.search.count({ filters: { ...filters, query } })).toEqual({ count: 3 })
+    }
+    // The last word still being typed matches as a prefix; an excluded last word doesn't.
+    expect(await api.search.count({ filters: { ...filters, query: "Lufo" } })).toEqual({ count: 2 })
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"Lufodo Acad' } }))).toEqual([bioMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: "Lufodo -Acad" } })).sort()).toEqual(matches)
+    // Phrases stay inside one field: role "Lead" and company "Stagehouse" aren't a phrase.
+    expect(await api.search.count({ filters: { ...filters, query: '"Lead Stagehouse"' } })).toEqual({ count: 0 })
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"A Lufodo Production"' } }))).toEqual([creditMatch])
+
+    // Accents are ignored on both sides.
+    await db.update(schema.talentProfiles).set({ bio: "Trained at Lufodo Academy with Fúnmi Àdìsá. Albino" })
+      .where(eq(schema.talentProfiles.userId, bioMatch))
+    for (const query of ["Funmi Adisa", "Fúnmi", "FUNMI"]) {
+      expect(ids(await api.search.query({ filters: { ...filters, query } }))).toEqual([bioMatch])
+    }
+    // Keywords can't stand in for a sensitive filter (8.4), included or excluded, and a partial
+    // word never expands into one.
+    for (const query of ["albino", "fair complexion", "Lufodo -albino", "light-skinned", "Fémale"]) {
+      await expect(api.search.query({ filters: { ...filters, query } })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+      await expect(api.search.count({ filters: { ...filters, query } })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    }
+    expect(await api.search.count({ filters: { ...filters, query: "albi" } })).toEqual({ count: 0 })
+
+    const saved = await api.search.savedFilters.create({ name: "Lufodo", filters })
+    expect(saved.filters.query).toBe("LUFODO")
+
+    // Edits replace old terms, including changes that don't touch the credit's talent ID.
+    await db.update(schema.credits).set({ title: "The Rehearsal", roleName: "Lighting Designer", productionCompany: "New Company" })
+      .where(eq(schema.credits.id, credit!.id))
+    expect(ids(await api.search.query({ filters }))).toEqual([bioMatch])
+    for (const query of ['"New Company"', '"Lighting Designer"']) {
+      expect(ids(await api.search.query({ filters: { ...filters, query } }))).toEqual([creditMatch])
+    }
+    await db.delete(schema.credits).where(eq(schema.credits.id, credit!.id))
+    expect(await api.search.count({ filters: { ...filters, query: '"New Company"' } })).toEqual({ count: 0 })
+  })
+
   it("applies standard filters, never dropping a hidden rate", async () => {
     const w = await world()
     const cheap = await liveTalent(w, "cheap")

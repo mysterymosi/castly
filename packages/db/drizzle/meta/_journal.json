@@ -218,6 +218,27 @@
       "when": 1796386848622,
       "tag": "0030_saved_filters_names_timestamps",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796392926228,
+      "tag": "0031_live_count_audit_lower_bound",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796593586459,
+      "tag": "0032_search_credit_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796598554310,
+      "tag": "0033_search_tsv_field_gaps_unaccent",
+      "breakpoints": true
     }
   ]
 }

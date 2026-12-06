@@ -94,7 +94,7 @@ export function SavedFilters({ roleId, current, unavailable, onLoad }: {
             <Button label="Replace with current filters" size="md" variant="secondary" disabled={pending || !current}
               loading={replacing} onPress={() => {
                 if (current) {
-                  void run(() => update.mutateAsync({ id: existing.id, roleId, filters: current, keepAttributes: keep }),
+                  void run(() => update.mutateAsync({ id: existing.id, roleId, filters: current, keepAttributes: keep, replacesQuery: true }),
                     "Could not replace filter set")
                 }
               }} />

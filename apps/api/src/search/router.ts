@@ -14,6 +14,7 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle
 import { ProjectError } from "../project/errors.js"
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router } from "../trpc/trpc.js"
+import { liveSearchCount } from "./live-count.js"
 import { savedFiltersRouter } from "./saved-filters.js"
 import { auditSensitiveFilters, countTalentPool, isRateOnRequest, loadOwnedRole, resolveTalentPool, talentPoolQuery } from "./talent-pool.js"
 
@@ -84,10 +85,5 @@ export const searchRouter = router({
   count: bookerProcedure
     .input(searchCountInput)
     .output(searchCountSchema)
-    .query(({ ctx, input }) => callProcedure(() => ctx.db.transaction(async (tx) => {
-      const scope = await resolveTalentPool(tx, ctx.userId, input.roleId, input.filters)
-      const count = await countTalentPool(tx, scope)
-      await auditSensitiveFilters(tx, scope, "search.count", count)
-      return { count }
-    }))),
+    .query(({ ctx, input }) => callProcedure(() => liveSearchCount(ctx.db, ctx.userId, input.roleId, input.filters))),
 })

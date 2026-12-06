@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm"
-import { check, index, integer, jsonb, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core"
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, uuid } from "drizzle-orm/pg-core"
 
 import { primaryUuid, timestamptz } from "./columns.js"
 import { users } from "./identity.js"
@@ -36,6 +36,8 @@ export const sensitiveFilterAudit = pgTable(
     roleId: uuid("role_id").notNull(),
     attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull(),
     resultCount: integer("result_count").notNull(),
+    /** True when `result_count` is a floor: a live count that stopped at its cap ("1,000+"). */
+    resultCountIsLowerBound: boolean("result_count_is_lower_bound").notNull().default(false),
     source: text("source").$type<"search.query" | "search.count" | "deck.start" | "deck.refill" | "admin.deck.run">().notNull(),
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamptz("created_at").notNull().defaultNow(),

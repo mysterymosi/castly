@@ -1,0 +1,1 @@
+ALTER TABLE "sensitive_filter_audit" ADD COLUMN "result_count_is_lower_bound" boolean DEFAULT false NOT NULL;

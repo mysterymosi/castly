@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { palette } from "@workspace/ui-tokens"
 import {
   AVAILABILITY_WINDOW_MONTHS,
+  SEARCH_QUERY_MAX_LENGTH,
   availabilityMonthKey,
   talentFiltersSchema,
   type RoleRequirement,
@@ -299,11 +300,14 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
   const ready = filters !== null
   const validationMessage = result === null ? "Enter valid ranges. The minimum must be at most the maximum."
     : !result.success ? result.error.issues[0]?.message : undefined
+  const queryError = result && !result.success
+    ? result.error.issues.find(({ path }) => path[0] === "query")?.message : undefined
   const countLabel = validationMessage ? null
     : paused ? "Connect to update the count"
       : count.isError && !updating ? "Count unavailable"
         : updating || !count.data ? "Updating count…"
-          : count.data.count === 1 ? "1 matching talent" : `${count.data.count.toLocaleString()} matching talents`
+          : count.data.count === 1 ? "1 matching talent"
+            : `${typeof count.data.count === "number" ? count.data.count.toLocaleString() : count.data.count} matching talents`
 
   function setAttribute(key: string, value?: RoleRequirement) {
     setDraft((current) => {
@@ -561,6 +565,10 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
             {catalog ? (
               tab === "Basic" ? (
                 <>
+                  <TextField label="Portfolio keywords" placeholder="Name, bio or credit"
+                    hint={'Matches words in names, bios and credits. Use "quotes" for a phrase and -word to exclude.'}
+                    error={queryError} value={draft.query ?? ""} maxLength={SEARCH_QUERY_MAX_LENGTH} autoCorrect={false} returnKeyType="done"
+                    onChangeText={(query) => setDraft((current) => ({ ...current, query }))} />
                   <View className="gap-2">{basicEditors.slice(0, 2).map(row)}</View>
                   {city?.supportsRadius ? (
                     <View className="gap-2 rounded-lg border border-border bg-surface px-4 py-3">

@@ -7,7 +7,7 @@ import {
 } from "@workspace/core"
 import type { Db } from "@workspace/db"
 import { schema } from "@workspace/db"
-import type { RoleRequirement, RoleRequirements, TalentFilters } from "@workspace/schema"
+import { searchQueryPrefixesLastWord, type RoleRequirement, type RoleRequirements, type TalentFilters } from "@workspace/schema"
 import {
   and,
   arrayOverlaps,
@@ -282,14 +282,14 @@ type AuditSource = typeof schema.sensitiveFilterAudit.$inferInsert.source
 
 /**
  * Logs one use of a briefed role's sensitive preferences. `resultCount` is the number of talent
- * the use matched in total, never a page size, so rows from every source compare. It may be a
- * function, so a count only runs when there is something to audit.
+ * the use matched in total, or `{ atLeast }` for a broad live count that stopped at its cap. It may be a function,
+ * so a count only runs when there is something to audit.
  */
 export async function auditSensitiveFilters(
   tx: TalentPoolTransaction,
   scope: TalentPoolScope,
   source: AuditSource,
-  resultCount: number | (() => Promise<number>),
+  resultCount: number | (() => Promise<number>) | { atLeast: number },
   actorId?: string,
 ) {
   const { bookerId, roleId, scoring } = scope
@@ -297,8 +297,12 @@ export async function auditSensitiveFilters(
   const sensitive = scoring.role.requirements.filter(({ tier }) => tier === "sensitive")
   if (sensitive.length === 0) return
   const attributes = Object.fromEntries(sensitive.map(({ key, requirement }) => [key, requirement]))
-  const count = typeof resultCount === "number" ? resultCount : await resultCount()
-  await tx.insert(schema.sensitiveFilterAudit).values({ bookerId, roleId, attributes, resultCount: count, source, actorId })
+  const resultCountIsLowerBound = typeof resultCount === "object"
+  const count = typeof resultCount === "function" ? await resultCount()
+    : resultCountIsLowerBound ? resultCount.atLeast : resultCount
+  await tx.insert(schema.sensitiveFilterAudit).values({
+    bookerId, roleId, attributes, resultCount: count, resultCountIsLowerBound, source, actorId,
+  })
 }
 
 const ts = schema.talentSearch
@@ -383,6 +387,18 @@ export function isRateOnRequest(bookerVerified: boolean) {
   )}`
 }
 
+/**
+ * A keyword query as a tsquery. `websearch_to_tsquery` reads it like a search box (quoted phrases,
+ * `-word` to exclude, `or`), and `search_unaccent` folds accents the way `search_tsv` was built. A
+ * last word still being typed also matches as a prefix, so "Lufo" finds "Lufodo" in the live
+ * count and the results alike: the last lexeme of the parsed query gains `:*`.
+ */
+function keywordQuery(query: string) {
+  const parsed = sql`websearch_to_tsquery('simple', public.search_unaccent(${query}))`
+  if (!searchQueryPrefixesLastWord(query)) return parsed
+  return sql`to_tsquery('simple', regexp_replace(${parsed}::text, ${"'((?:[^']|'')*)'$"}, ${"'\\1':*"}))`
+}
+
 /** Eligibility rules for both deck and explicit search. */
 function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
   const swipes = schema.swipes
@@ -414,6 +430,7 @@ function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
   const conditions: (SQL | undefined)[] = [
     eq(ts.status, "live"),
     ne(ts.talentId, scope.bookerId),
+    f.query ? sql`${ts.searchTsv} @@ ${keywordQuery(f.query)}` : undefined,
     scope.country ? eq(ts.country, scope.country) : undefined,
     ...scope.categorySets.map((ids) => arrayOverlaps(ts.categoryIds, ids)),
     // With a location, "willing to travel" widens it: local talent, or anyone in scope who will

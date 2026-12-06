@@ -56,17 +56,23 @@ async function lockAndCheckName(tx: TalentPoolTransaction, bookerId: string, nam
   if (taken) throw new BookerError(`You already have a filter set called "${name}"`, "saved_filter_name_taken")
 }
 
-/** The stored filters, plus the stored values of attributes the booker couldn't edit here. */
-function withKeptAttributes(filters: TalentFilters, stored: unknown, keep: readonly string[]) {
+/**
+ * The new filters, plus what the client couldn't edit: stored values of attributes unavailable
+ * here, and the stored keyword query when the client doesn't manage keywords (`keepQuery`).
+ */
+function withKeptCriteria(filters: TalentFilters, stored: unknown, keep: readonly string[], keepQuery: boolean) {
   const previous = talentFiltersSchema.safeParse(stored)
-  const kept = Object.entries(previous.success ? previous.data.attributes ?? {} : {})
+  if (!previous.success) return filters
+  const kept = Object.entries(previous.data.attributes ?? {})
     .filter(([key]) => keep.includes(key) && !Object.hasOwn(filters.attributes ?? {}, key))
-  if (kept.length === 0) return filters
+  const query = keepQuery && filters.query === undefined ? previous.data.query : undefined
+  const withQuery = query === undefined ? filters : { ...filters, query }
+  if (kept.length === 0) return withQuery
   const merged = talentFiltersSchema.safeParse({
-    ...filters, attributes: { ...filters.attributes, ...Object.fromEntries(kept) },
+    ...withQuery, attributes: { ...filters.attributes, ...Object.fromEntries(kept) },
   })
-  // Over the attribute limit once merged: keep what the booker set here.
-  return merged.success ? merged.data : filters
+  // Over the attribute limit once merged: keep the attributes the booker set here.
+  return merged.success ? merged.data : withQuery
 }
 
 export const savedFiltersRouter = router({
@@ -96,7 +102,7 @@ export const savedFiltersRouter = router({
 
   update: bookerProcedure.input(updateSavedFilterInput).output(savedFilterListItemSchema)
     .mutation(({ ctx, input }) => callProcedure(() => ctx.db.transaction(async (tx) => {
-      const { id, roleId, name, keepAttributes = [] } = input
+      const { id, roleId, name, keepAttributes = [], replacesQuery = false } = input
       if (name !== undefined) await lockAndCheckName(tx, ctx.userId, name, id)
       const [current] = await tx.select(fields).from(saved).where(owned(ctx.userId, id)).for("update")
       if (!current) throw new BookerError("Saved filter not found", "saved_filter_not_found")
@@ -104,7 +110,7 @@ export const savedFiltersRouter = router({
       if (input.filters !== undefined) {
         // Only what the booker set here is checked against this role; kept values passed when saved.
         await validate(tx, ctx.userId, roleId, input.filters)
-        filters = withKeptAttributes(input.filters, current.filters, keepAttributes)
+        filters = withKeptCriteria(input.filters, current.filters, keepAttributes, !replacesQuery)
       }
       const [row] = await tx.update(saved).set({ name, filters, updatedAt: sql`now()` })
         .where(owned(ctx.userId, id)).returning(fields)

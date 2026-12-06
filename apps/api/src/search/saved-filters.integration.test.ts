@@ -135,6 +135,22 @@ describe("search.savedFilters", () => {
     })).rejects.toMatchObject({ code: "BAD_REQUEST" })
   })
 
+  it("keeps stored keywords when a client that predates them replaces a set", async () => {
+    const w = await world()
+    const { api } = await booker(w, "saved-filters-keywords")
+    const saved = api.search.savedFilters
+    const { id } = await saved.create({ name: "Lufodo alumni", filters: { ...w.filters, query: "Lufodo" } })
+    const replacement = { ...w.filters, cityIds: [w.cityId] }
+
+    // An older build has no `query` in its filter schema and doesn't send replacesQuery.
+    expect((await saved.update({ id, filters: replacement })).filters).toEqual({ ...replacement, query: "Lufodo" })
+    expect((await saved.update({ id, filters: { ...replacement, query: "Stagehouse" } })).filters?.query).toBe("Stagehouse")
+    // Today's clients manage keywords, so leaving them out clears them.
+    expect((await saved.update({ id, filters: replacement, replacesQuery: true })).filters).toEqual(replacement)
+    await expect(saved.create({ name: "Complexion", filters: { ...w.filters, query: "fair complexion" } }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" })
+  })
+
   it("lists a set saved under an older filter schema without hiding the others", async () => {
     const w = await world()
     const { api, userId } = await booker(w, "saved-filters-outdated")

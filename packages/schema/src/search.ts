@@ -4,12 +4,63 @@ import { roleRequirementsSchema } from "./project"
 import { availabilityMonthSchema } from "./talent/studio"
 
 const ids = (max: number) => z.array(z.uuid()).min(1).max(max)
+export const SEARCH_QUERY_MAX_LENGTH = 200
+
+/**
+ * Words a keyword query may not contain, because free text is always a hard filter and the 8.4
+ * rule allows no hard filter on complexion, ethnicity, gender or body measurements (they are
+ * scoring-only preferences on a briefed role). Matched as whole words, with accents and case
+ * ignored, whether included or excluded. Deliberately narrow: ambiguous words (light, deep,
+ * black) and language names (Yoruba, Igbo) stay searchable. This is a guard against direct
+ * misuse, not a classifier, so synonyms can still get through.
+ */
+export const SEARCH_QUERY_SENSITIVE_TERMS: readonly string[] = [
+  "complexion", "complexioned", "skin", "skinned", "skintone", "albino", "albinism", "melanin",
+  "ethnicity", "ethnic", "race", "racial", "caucasian", "tribe", "tribal",
+  "gender", "male", "males", "female", "females", "nonbinary", "transgender",
+  "bust", "busty", "waist", "hips", "curvy", "measurements",
+]
+const sensitiveTerms = new Set(SEARCH_QUERY_SENSITIVE_TERMS)
+
+/** A query's words, lowercased and without accents, roughly as Postgres's parser splits them. */
+export function searchQueryWords(query: string) {
+  return query.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+}
+
+/** The first word of `query` that keyword search refuses, if any. */
+export function sensitiveSearchTerm(query: string) {
+  return searchQueryWords(query).find((word) => sensitiveTerms.has(word))
+}
+
+/**
+ * Whether the last word of a query is still being typed and so should also match as a prefix:
+ * the query ends in a letter or digit, and that word is not excluded, not the `or` operator,
+ * and not the start of a refused word (so "albi" can't reach "albino").
+ */
+export function searchQueryPrefixesLastWord(query: string) {
+  if (!/[\p{L}\p{N}]$/u.test(query)) return false
+  const quotes = query.split('"').length - 1
+  const negated = quotes % 2 === 1
+    ? query[query.lastIndexOf('"') - 1] === "-"
+    : /(^|\s)-[^\s]*$/u.test(query)
+  const last = searchQueryWords(query).at(-1)
+  if (negated || !last || last === "or") return false
+  return !SEARCH_QUERY_SENSITIVE_TERMS.some((term) => term.startsWith(last))
+}
+
+const keywordQuerySchema = z.string().trim().max(SEARCH_QUERY_MAX_LENGTH)
+  .refine((value) => sensitiveSearchTerm(value) === undefined, {
+    message: "Keywords can’t search complexion, ethnicity, gender or body terms. Set those as preferences on a briefed role.",
+  })
+  // Nothing to search for (blank, or only punctuation such as "-" while typing): no query at all.
+  .transform((value) => (/[\p{L}\p{N}]/u.test(value) ? value : undefined))
 
 /**
  * Shared by deck, explicit search and counts. Lists match any value in the list. Separate
  * fields must all match. Attribute values use the same shapes as role requirements.
  */
 export const talentFiltersSchema = z.object({
+  query: keywordQuerySchema.optional(),
   categoryIds: ids(20).optional(),
   cityIds: ids(50).optional(),
   regions: z.array(z.string().trim().min(1).max(64)).min(1).max(20).optional(),
@@ -38,7 +89,10 @@ const searchScopeInput = z.object({
 })
 
 export const searchCountInput = searchScopeInput.default({ roleId: null, filters: {} })
-export const searchCountSchema = z.object({ count: z.number().int().nonnegative() })
+/** Live counts stop here: a pool this large or larger shows as `broadSearchCount`. */
+export const BROAD_SEARCH_COUNT_MIN = 1_000
+export const broadSearchCount = "1,000+"
+export const searchCountSchema = z.object({ count: z.union([z.number().int().nonnegative(), z.literal(broadSearchCount)]) })
 
 export const savedFilterNameSchema = z.string().trim().min(1, "Enter a name").max(80)
 export const savedFilterIdInput = z.object({ id: z.uuid() })
@@ -72,6 +126,11 @@ export const updateSavedFilterInput = savedFilterContext.extend({
    * these categories). The stored set's values for them are kept rather than dropped.
    */
   keepAttributes: z.array(z.string().max(64)).max(30).optional(),
+  /**
+   * With `filters`: sent by clients that edit keywords, so `filters` without a query clears it.
+   * Without it a stored query is kept, so builds from before keyword search can't drop one.
+   */
+  replacesQuery: z.literal(true).optional(),
 }).strict().refine(({ name, filters }) => name !== undefined || filters !== undefined, "Provide a name or filters")
 
 const option = z.object({ id: z.uuid(), name: z.string() })
