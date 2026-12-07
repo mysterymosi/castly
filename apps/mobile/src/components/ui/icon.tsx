@@ -20,6 +20,7 @@ const icons = {
   video: { ios: "video", android: "videocam", web: "videocam" },
   photo: { ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" },
   location: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
+  filters: { ios: "line.3.horizontal.decrease", android: "filter_list", web: "filter_list" },
   sparkle: { ios: "sparkles", android: "auto_awesome", web: "auto_awesome" },
   layers: { ios: "square.stack.3d.up", android: "layers", web: "layers" },
   card: { ios: "rectangle.portrait.on.rectangle.portrait", android: "style", web: "style" },

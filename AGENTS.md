@@ -18,6 +18,10 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Push back when you disagree; state a recommendation with trade-offs named, not a survey.
 
+## Development database migrations
+
+When a task adds a database migration or depends on pending migrations, apply them to the local development database before calling the task complete. Confirm the target, run `pnpm db:migrate` from the repository root, and verify the expected entries in the development migration history. Report the applied migrations or the specific blocker in the final response.
+
 ## Graphify
 
 For questions about code structure, callers, dependencies, or the impact of a change, query Graphify's code graph (MCP server `graphify`) before using grep:

@@ -68,6 +68,11 @@ describe("requirementMatch", () => {
     expect(requirementMatch({ anyOf: ["yoruba", "igbo"] }, ["english", "yoruba"])).toBe(1)
     expect(requirementMatch({ anyOf: ["yoruba"] }, "hausa")).toBe(0)
     expect(requirementMatch({ equals: true }, true)).toBe(1)
+    // Free text: case-insensitive substring, the same rule as the SQL filter.
+    expect(requirementMatch({ anyOf: ["Drama"] }, "drama, thriller", { text: true })).toBe(1)
+    expect(requirementMatch({ anyOf: [" arri "] }, "ARRI Alexa Mini, Sony FX6", { text: true })).toBe(1)
+    expect(requirementMatch({ anyOf: ["Drama"] }, "drama")).toBe(0)
+    expect(requirementMatch({ anyOf: ["   "] }, "drama", { text: true })).toBe(0)
     expect(requirementMatch({ equals: true }, false)).toBe(0)
   })
 
@@ -89,13 +94,35 @@ describe("roleSoftMatch", () => {
     expect(roleSoftMatch({ languages: ["yoruba"], complexion: "light" }, role)).toEqual({
       value: 1,
       matched: ["languages"],
+      sensitiveMatches: [],
     })
   })
 
   it("averages every requirement on a briefed role", () => {
     expect(roleSoftMatch({ languages: ["yoruba"], complexion: "light" }, { ...role, briefed: true })).toEqual(
-      { value: 0.5, matched: ["languages"] },
+      { value: 0.5, matched: ["languages"], sensitiveMatches: [] },
     )
+  })
+
+  it("keeps names of beneficial sensitive matches separate from standard reasons", () => {
+    expect(roleSoftMatch({ languages: ["yoruba"], complexion: "deep" }, { ...role, briefed: true })).toEqual({
+      value: 1,
+      matched: ["languages"],
+      sensitiveMatches: ["complexion"],
+    })
+  })
+
+  it("credits a sensitive key only on a full match, never partial credit", () => {
+    const waist = {
+      briefed: true,
+      requirements: [{ key: "waist_cm", tier: "sensitive" as const, requirement: { min: 60, max: 70 } }],
+    }
+    // 72 cm is within tolerance of 70: partial credit (0.7), above an unknown value's 0.5.
+    const partial = roleSoftMatch({ waist_cm: 72 }, waist)
+    expect(partial.value).toBeGreaterThan(UNKNOWN_MATCH)
+    expect(partial.value).toBeLessThan(1)
+    expect(partial.sensitiveMatches).toEqual([])
+    expect(roleSoftMatch({ waist_cm: 65 }, waist).sensitiveMatches).toEqual(["waist_cm"])
   })
 })
 

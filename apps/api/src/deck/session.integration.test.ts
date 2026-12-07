@@ -24,8 +24,114 @@ import {
 import { clearRankingWeightsCache } from "./ranking-weights.js"
 import { startDeck } from "./session.js"
 
+type SearchPage = { results: { talentId: string; rateOnRequest: boolean }[] }
+/** A search page's talent, in the order returned. */
+const ids = (page: SearchPage) => page.results.map((row) => row.talentId)
+/** Each talent on a search page and whether its rate is on request, ignoring order. */
+const onRequestById = (page: SearchPage) => new Map(page.results.map((row) => [row.talentId, row.rateOnRequest]))
+
 describe("deck.start", () => {
   afterEach(cleanupDeckFixtures)
+
+  it("counts draft filters independently and applies the same travel and availability rules to a deck", async () => {
+    const w = await world()
+    const nearby = await city()
+    const distant = await city()
+    for (const [id, longitude] of [[w.cityId, 3.4], [nearby, 3.5], [distant, 7.5]] as const) {
+      await db.update(schema.cities).set({ latitude: 6.45, longitude }).where(eq(schema.cities.id, id))
+    }
+    const match = await liveTalent(w, "filter-nearby", { cityId: nearby })
+    const far = await liveTalent(w, "filter-distant", { cityId: distant })
+    const booked = await liveTalent(w, "filter-booked", { cityId: nearby })
+    await db.update(schema.talentProfiles).set({ willingToTravel: true })
+      .where(inArray(schema.talentProfiles.userId, [match, far, booked]))
+    const month = "2030-07"
+    await db.insert(schema.talentAvailability).values([
+      { talentId: match, month, status: "partial" },
+      { talentId: booked, month, status: "booked" },
+    ])
+    const { api, userId } = await booker(w, "draft-filter-count")
+    const otherCategory = await category()
+    const options = await api.search.filterOptions()
+    expect(options.cities).toContainEqual(expect.objectContaining({ id: w.cityId, supportsRadius: true }))
+    expect(await api.search.count({ filters: w.filters })).toEqual({ count: 3 })
+    expect(await api.search.count({ filters: { categoryIds: [otherCategory] } })).toEqual({ count: 0 })
+
+    const nearbyOnly = { ...w.filters, radius: { cityId: w.cityId, km: 25 }, availabilityMonths: [month] }
+    expect(await api.search.count({ filters: nearbyOnly })).toEqual({ count: 1 })
+    // With a location, travel widens it: the distant talent who travels is added.
+    const input = { ...nearbyOnly, willingToTravel: true as const }
+    expect(await api.search.count({ filters: input })).toEqual({ count: 2 })
+    expect(await db.select().from(schema.deckSessions).where(eq(schema.deckSessions.bookerId, userId))).toEqual([])
+    const session = await api.deck.start({ filters: input })
+    expect((await queuedIds(session.sessionId)).sort()).toEqual([match, far].sort())
+
+    await db.delete(schema.talentAvailability).where(eq(schema.talentAvailability.talentId, booked))
+    expect(await api.search.count({ filters: input })).toEqual({ count: 3 })
+    // A local talent who doesn't travel stays in: they are already in the area.
+    await db.update(schema.talentProfiles).set({ willingToTravel: false }).where(eq(schema.talentProfiles.userId, booked))
+    expect(await api.search.count({ filters: input })).toEqual({ count: 3 })
+    // Without a location, travel narrows the pool to those who travel.
+    expect(await api.search.count({ filters: { ...w.filters, willingToTravel: true } })).toEqual({ count: 2 })
+
+    // A talent tied to a deactivated city no longer matches a radius search.
+    await db.update(schema.cities).set({ active: false }).where(eq(schema.cities.id, nearby))
+    expect(await api.search.count({ filters: { ...w.filters, radius: { cityId: w.cityId, km: 25 } } }))
+      .toEqual({ count: 0 })
+    await db.update(schema.cities).set({ active: true }).where(eq(schema.cities.id, nearby))
+
+    await db.insert(schema.verifications).values({
+      userId: match, tier: "id", provider: "smile_id", status: "approved", providerRef: "test-id-check",
+    })
+    expect(await api.search.count({ filters: { ...input, idVerified: true } })).toEqual({ count: 1 })
+    await db.update(schema.verifications).set({ expiresAt: daysAgo(1) }).where(eq(schema.verifications.userId, match))
+    expect(await api.search.count({ filters: { ...input, idVerified: true } })).toEqual({ count: 0 })
+
+    // Attributes say which categories they describe, so the panel can hide the rest.
+    const height = options.attributes.find((attribute) => attribute.key === "height_cm")
+    expect(height?.appliesToCategoryIds.length).toBeGreaterThan(0)
+  })
+
+  it("suggests dropping the newer filters when they exhaust a deck", async () => {
+    const w = await world()
+    await liveTalent(w, "relax-no-id")
+    const { api } = await booker(w, "deck-next-relax-new-filters")
+    const { sessionId } = await api.deck.start({ filters: { ...w.filters, idVerified: true } })
+    const page = await api.deck.next({ sessionId })
+    expect(page.exhausted).toBe(true)
+    expect(page.suggestions).toContainEqual({ filter: "idVerified", unlocks: 1 })
+  })
+
+  it("matches free-text attributes by substring in filters and in role scoring alike", async () => {
+    const w = await world()
+    const operator = await liveTalent(w, "text-arri")
+    const other = await liveTalent(w, "text-red")
+    const definitions = await db.select().from(schema.attributeDefinitions)
+      .where(inArray(schema.attributeDefinitions.key, ["equipment", "genres"]))
+    const id = (key: string) => definitions.find((row) => row.key === key)!.id
+    await db.insert(schema.talentAttributes).values([
+      { talentId: operator, definitionId: id("equipment"), valueText: "ARRI Alexa Mini, Sony FX6" },
+      { talentId: operator, definitionId: id("genres"), valueText: "drama, thriller" },
+      { talentId: other, definitionId: id("equipment"), valueText: "RED Komodo" },
+      { talentId: other, definitionId: id("genres"), valueText: "comedy" },
+    ])
+    const { userId, api } = await booker(w, "text-attribute-filters")
+    const equipment = (text: string) => ({ ...w.filters, attributes: { equipment: { anyOf: [text] } } })
+    expect(ids(await api.search.query({ filters: equipment(" arri ") }))).toEqual([operator])
+    expect(await api.search.count({ filters: equipment("Sony FX6") })).toEqual({ count: 1 })
+    expect(await api.search.count({ filters: equipment("canon") })).toEqual({ count: 0 })
+
+    const [project] = await db.insert(schema.projects).values({ bookerId: userId, name: "Lagos Nights" })
+      .returning({ id: schema.projects.id })
+    const [roleRow] = await db.insert(schema.roles).values({
+      projectId: project!.id, name: "DOP", categoryId: w.categoryId,
+      requirements: { genres: { anyOf: ["Drama"] } },
+    }).returning({ id: schema.roles.id })
+    const rows = await queue((await api.deck.start({ roleId: roleRow!.id })).sessionId)
+    expect(rows.map((row) => row.talentId)).toEqual([operator, other])
+    expect(rows[0]!.reasons).toContainEqual({ code: "role", contribution: 1, detail: { matched: ["genres"] } })
+    expect(rows[1]!.reasons).not.toContainEqual(expect.objectContaining({ code: "role", detail: expect.anything() }))
+  })
 
   it("materialises a ranked queue and keeps the session's filters", async () => {
     const w = await world()
@@ -131,7 +237,7 @@ describe("deck.start", () => {
 
     expect(await forRole(roleA)).toEqual([other])
     expect((await forRole(roleB)).sort()).toEqual([passed, other].sort())
-    expect((await api.search.query({ roleId: roleA })).talentIds).toEqual([other])
+    expect(ids(await api.search.query({ roleId: roleA }))).toEqual([other])
     expect(await api.search.count({ roleId: roleB })).toEqual({ count: 2 })
 
     // An undone swipe, or one older than the window, no longer hides the talent.
@@ -156,7 +262,73 @@ describe("deck.start", () => {
     ])
 
     expect(await queuedIds((await api.deck.start({ filters: w.filters })).sessionId)).toEqual([visible])
-    expect((await api.search.query({ filters: w.filters })).talentIds).toEqual([visible])
+    expect(ids(await api.search.query({ filters: w.filters }))).toEqual([visible])
+  })
+
+  it("searches bios and credits with the same keywords in results, counts and decks", async () => {
+    const w = await world()
+    const creditCity = await city()
+    const bioMatch = await liveTalent(w, "keyword-bio")
+    const creditMatch = await liveTalent(w, "keyword-credit", { cityId: creditCity })
+    await liveTalent(w, "keyword-unrelated")
+    await db.update(schema.talentProfiles).set({ bio: "Trained at Lufodo Academy" })
+      .where(eq(schema.talentProfiles.userId, bioMatch))
+    const [credit] = await db.insert(schema.credits).values({
+      talentId: creditMatch, title: "A Lufodo Production", roleName: "Lead", productionCompany: "Stagehouse",
+    }).returning({ id: schema.credits.id })
+    const { api } = await booker(w, "deck-session-keywords")
+
+    const filters = { ...w.filters, query: "  LUFODO  " }
+    const matches = [bioMatch, creditMatch].sort()
+    expect(ids(await api.search.query({ filters })).sort()).toEqual(matches)
+    expect(await api.search.count({ filters })).toEqual({ count: 2 })
+    const session = await api.deck.start({ filters })
+    expect((await queuedIds(session.sessionId)).sort()).toEqual(matches)
+    const page = await api.deck.next({ sessionId: session.sessionId })
+    expect(page.suggestions).toContainEqual({ filter: "query", unlocks: 1 })
+    expect(ids(await api.search.query({ filters: { ...filters, cityIds: [creditCity] } }))).toEqual([creditMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"Lufodo Academy"' } }))).toEqual([bioMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: "Lufodo -Academy" } }))).toEqual([creditMatch])
+    expect(await api.search.count({ filters: { ...filters, query: "  " } })).toEqual({ count: 3 })
+
+    // Punctuation alone, as when starting to type "-Academy", is no query rather than no match.
+    for (const query of ["-", '"', "!!"]) {
+      expect(await api.search.count({ filters: { ...filters, query } })).toEqual({ count: 3 })
+    }
+    // The last word still being typed matches as a prefix; an excluded last word doesn't.
+    expect(await api.search.count({ filters: { ...filters, query: "Lufo" } })).toEqual({ count: 2 })
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"Lufodo Acad' } }))).toEqual([bioMatch])
+    expect(ids(await api.search.query({ filters: { ...filters, query: "Lufodo -Acad" } })).sort()).toEqual(matches)
+    // Phrases stay inside one field: role "Lead" and company "Stagehouse" aren't a phrase.
+    expect(await api.search.count({ filters: { ...filters, query: '"Lead Stagehouse"' } })).toEqual({ count: 0 })
+    expect(ids(await api.search.query({ filters: { ...filters, query: '"A Lufodo Production"' } }))).toEqual([creditMatch])
+
+    // Accents are ignored on both sides.
+    await db.update(schema.talentProfiles).set({ bio: "Trained at Lufodo Academy with Fúnmi Àdìsá. Albino" })
+      .where(eq(schema.talentProfiles.userId, bioMatch))
+    for (const query of ["Funmi Adisa", "Fúnmi", "FUNMI"]) {
+      expect(ids(await api.search.query({ filters: { ...filters, query } }))).toEqual([bioMatch])
+    }
+    // Keywords can't stand in for a sensitive filter (8.4), included or excluded, and a partial
+    // word never expands into one.
+    for (const query of ["albino", "fair complexion", "Lufodo -albino", "light-skinned", "Fémale"]) {
+      await expect(api.search.query({ filters: { ...filters, query } })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+      await expect(api.search.count({ filters: { ...filters, query } })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    }
+    expect(await api.search.count({ filters: { ...filters, query: "albi" } })).toEqual({ count: 0 })
+
+    const saved = await api.search.savedFilters.create({ name: "Lufodo", filters })
+    expect(saved.filters.query).toBe("LUFODO")
+
+    // Edits replace old terms, including changes that don't touch the credit's talent ID.
+    await db.update(schema.credits).set({ title: "The Rehearsal", roleName: "Lighting Designer", productionCompany: "New Company" })
+      .where(eq(schema.credits.id, credit!.id))
+    expect(ids(await api.search.query({ filters }))).toEqual([bioMatch])
+    for (const query of ['"New Company"', '"Lighting Designer"']) {
+      expect(ids(await api.search.query({ filters: { ...filters, query } }))).toEqual([creditMatch])
+    }
+    await db.delete(schema.credits).where(eq(schema.credits.id, credit!.id))
+    expect(await api.search.count({ filters: { ...filters, query: '"New Company"' } })).toEqual({ count: 0 })
   })
 
   it("applies standard filters, never dropping a hidden rate", async () => {
@@ -178,27 +350,54 @@ describe("deck.start", () => {
     }
     const { api } = await booker(w, "deck-session-filters")
 
+    // A minimum rate keeps talent whose quoted range reaches it: ₦200,000 tops out above ₦100,000.
+    await db.update(schema.talentSearch).set({ rateDayMin: "80000", rateDayMax: "200000" })
+      .where(eq(schema.talentSearch.talentId, pricey))
+    const minimum = { ...w.filters, rateDayMin: 100000 }
+    expect(await queuedIds((await api.deck.start({ filters: minimum })).sessionId)).toContain(pricey)
+    const pricedPage = await api.search.query({ filters: minimum })
+    expect(onRequestById(pricedPage)).toEqual(new Map([[pricey, false], [verifiedOnly, false], [hidden, true]]))
+    expect(pricedPage.nextCursor).toBeNull()
+    // Above everyone's range, only the hidden rate stays (as "on request").
+    expect(await api.search.count({ filters: { ...w.filters, rateDayMin: 250000 } })).toEqual({ count: 1 })
+    await db.update(schema.talentSearch).set({ rateDayMin: "200000", rateDayMax: null })
+      .where(eq(schema.talentSearch.talentId, pricey))
+
     // A verified booker sees verified-only rates, so the budget applies to them.
     const filters = { ...w.filters, rateDayMax: 100000 }
     const affordable = await queuedIds((await api.deck.start({ filters })).sessionId)
     expect(affordable.sort()).toEqual([cheap, hidden].sort())
+    const affordablePage = await api.search.query({ filters })
+    expect(onRequestById(affordablePage)).toEqual(new Map([[cheap, false], [hidden, true]]))
+    expect(affordablePage.nextCursor).toBeNull()
+    // One list in quality order: an on-request talent who outranks a priced one comes first.
+    await db.update(schema.talentSearch).set({ qualityScore: "90" }).where(eq(schema.talentSearch.talentId, hidden))
+    await db.update(schema.talentSearch).set({ qualityScore: "40" }).where(eq(schema.talentSearch.talentId, cheap))
+    expect((await api.search.query({ filters })).results).toEqual([
+      { talentId: hidden, rateOnRequest: true },
+      { talentId: cheap, rateOnRequest: false },
+    ])
     expect(await api.search.count({ filters })).toEqual({ count: 2 })
 
     // An unverified booker can't see that rate. Filtering on it would reveal it, so it stays in.
     const unverified = await booker(w, "deck-session-filters-unverified")
     await db.delete(schema.verifications).where(eq(schema.verifications.userId, unverified.userId))
-    const onRequest = await queuedIds((await unverified.api.deck.start({ filters })).sessionId)
-    expect(onRequest.sort()).toEqual([cheap, hidden, verifiedOnly].sort())
+    const unverifiedDeck = await queuedIds((await unverified.api.deck.start({ filters })).sessionId)
+    expect(unverifiedDeck.sort()).toEqual([cheap, hidden, verifiedOnly].sort())
+    expect(await unverified.api.search.count({ filters })).toEqual({ count: 3 })
 
-    // Keyset pages: each page starts after the last row of the one before.
+    // The cursor advances through a page containing only on-request talent, even with tied scores.
     await db.update(schema.talentSearch).set({ qualityScore: "50" })
-      .where(inArray(schema.talentSearch.talentId, [cheap, hidden, verifiedOnly]))
-    const first = await unverified.api.search.query({ filters, limit: 2 })
-    expect(first.talentIds).toHaveLength(2)
-    expect(first.nextCursor).toEqual(expect.stringMatching(/^50\.00~/))
+      .where(inArray(schema.talentSearch.talentId, [hidden, verifiedOnly]))
+    await db.update(schema.talentSearch).set({ qualityScore: "40" }).where(eq(schema.talentSearch.talentId, cheap))
+    const [firstId, secondId] = [hidden, verifiedOnly].sort()
+    const first = await unverified.api.search.query({ filters, limit: 1 })
+    expect(first).toEqual({ results: [{ talentId: firstId, rateOnRequest: true }], nextCursor: `50.00~${firstId}` })
     const last = await unverified.api.search.query({ filters, limit: 2, cursor: first.nextCursor })
-    expect(last.nextCursor).toBeNull()
-    expect([...first.talentIds, ...last.talentIds]).toEqual([...onRequest].sort())
+    expect(last).toEqual({
+      results: [{ talentId: secondId, rateOnRequest: true }, { talentId: cheap, rateOnRequest: false }],
+      nextCursor: null,
+    })
     await expect(unverified.api.search.query({ filters, cursor: "https://example.com" }))
       .rejects.toMatchObject({ code: "BAD_REQUEST" })
 
@@ -252,9 +451,10 @@ describe("deck.start", () => {
     const search = await api.search.query({ filters })
     const deck = await api.deck.start({ filters })
     const deckIds = await queuedIds(deck.sessionId)
-    expect(search).toEqual({ talentIds: [matches], nextCursor: null })
-    expect(new Set(deckIds)).toEqual(new Set(search.talentIds))
-    expect(await api.search.count({ filters })).toEqual({ count: search.talentIds.length })
+    expect(search).toEqual({ results: [{ talentId: matches, rateOnRequest: true }], nextCursor: null })
+    const searchIds = ids(search)
+    expect(new Set(deckIds)).toEqual(new Set(searchIds))
+    expect(await api.search.count({ filters })).toEqual({ count: searchIds.length })
 
     await db.update(schema.talentAttributes).set({ isVisible: true }).where(and(
       eq(schema.talentAttributes.talentId, hidden),
@@ -298,9 +498,22 @@ describe("deck.start", () => {
 
   it("rejects sensitive filters without an active briefed role, and never excludes on them", async () => {
     const w = await world()
-    const talent = await liveTalent(w, "sensitive-pool")
+    const [match, miss, hidden, unset] = await Promise.all([
+      liveTalent(w, "sensitive-match"), liveTalent(w, "sensitive-miss"),
+      liveTalent(w, "sensitive-hidden"), liveTalent(w, "sensitive-unset"),
+    ])
+    const pool = [match, miss, hidden, unset].sort()
+    const [definition] = await db.select({ id: schema.attributeDefinitions.id }).from(schema.attributeDefinitions)
+      .where(eq(schema.attributeDefinitions.key, "complexion"))
+    await db.insert(schema.talentAttributes).values([
+      { talentId: match, definitionId: definition!.id, valueText: "deep", isVisible: true },
+      { talentId: miss, definitionId: definition!.id, valueText: "light", isVisible: true },
+      { talentId: hidden, definitionId: definition!.id, valueText: "deep", isVisible: false },
+    ])
     const { userId, api } = await booker(w, "deck-session-sensitive")
-    const complexion = { attributes: { complexion: { anyOf: ["dark"] } } }
+    const complexion = { attributes: { complexion: { anyOf: ["deep"] } } }
+    const audit = schema.sensitiveFilterAudit
+    const auditRows = () => db.select().from(audit).where(eq(audit.bookerId, userId))
 
     await expect(
       api.deck.start({ filters: { ...w.filters, ...complexion } }),
@@ -311,19 +524,106 @@ describe("deck.start", () => {
     await expect(api.deck.start({ roleId: unbriefed, filters: complexion })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     })
+    await expect(api.search.query({ roleId: unbriefed, filters: complexion })).rejects.toMatchObject({ code: "BAD_REQUEST" })
+    expect(await auditRows()).toEqual([])
+    expect(await db.select().from(schema.deckSessions).where(eq(schema.deckSessions.bookerId, userId))).toEqual([])
+    // A deleted or foreign role still gets the standard catalog, so the panel keeps working.
+    const missingRole = await api.search.filterOptions({ roleId: "00000000-0000-4000-8000-000000000000" })
+    expect(missingRole.sensitiveAllowed).toBe(false)
+    expect(missingRole.attributes.length).toBeGreaterThan(0)
+    const lockedOptions = await api.search.filterOptions({ roleId: unbriefed })
+    expect(lockedOptions.sensitiveAllowed).toBe(false)
+    expect(lockedOptions.attributes.every(({ tier }) => tier === "standard")).toBe(true)
 
-    // With a brief it is accepted as a preference for scoring: the talent (no complexion on
-    // record) is still queued.
     const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
+    const options = await api.search.filterOptions({ roleId: briefed })
+    expect(options.sensitiveAllowed).toBe(true)
+    expect(options.attributes).toContainEqual(expect.objectContaining({ key: "complexion", tier: "sensitive" }))
+    await expect(api.search.query({ roleId: briefed, filters: { attributes: { complexion: { equals: true } } } }))
+      .rejects.toMatchObject({ code: "BAD_REQUEST" })
+    expect(await auditRows()).toEqual([])
+
+    // Force the deck session insert to fail after the audit write. Both writes roll back.
+    await expect(startDeck(db, userId, { roleId: briefed, filters: complexion, goalCount: -1 })).rejects.toThrow()
+    expect(await auditRows()).toEqual([])
+
     const session = await api.deck.start({ roleId: briefed, filters: complexion })
-    expect(await queuedIds(session.sessionId)).toEqual([talent])
-    expect((await api.search.query({ roleId: briefed, filters: complexion })).talentIds).toEqual([talent])
+    const queued = await queue(session.sessionId)
+    const byId = new Map(queued.map((row) => [row.talentId, row]))
+    expect(queued.map(({ talentId }) => talentId).sort()).toEqual(pool)
+    expect(Number(byId.get(match)!.score)).toBeGreaterThan(Number(byId.get(unset)!.score))
+    expect(Number(byId.get(unset)!.score)).toBeGreaterThan(Number(byId.get(miss)!.score))
+    expect(byId.get(hidden)!.score).toBe(byId.get(unset)!.score)
+    expect(ids(await api.search.query({ roleId: briefed, filters: complexion })).sort()).toEqual(pool)
+    // Paging writes one audit row per search, on the first page, with the total match count.
+    const auditedBeforePaging = (await auditRows()).length
+    const firstPage = await api.search.query({ roleId: briefed, filters: complexion, limit: 1 })
+    await api.search.query({ roleId: briefed, filters: complexion, limit: 1, cursor: firstPage.nextCursor })
+    const pagingRows = (await auditRows()).slice(auditedBeforePaging)
+    expect(pagingRows).toEqual([expect.objectContaining({ source: "search.query", resultCount: pool.length })])
+    expect(await api.search.count({ roleId: briefed, filters: complexion })).toEqual({ count: pool.length })
+    expect(await auditRows()).toEqual(expect.arrayContaining(["deck.start", "search.query", "search.count"].map((source) =>
+      expect.objectContaining({ source, bookerId: userId, roleId: briefed, attributes: complexion.attributes, resultCount: pool.length }),
+    )))
+
+    const matchingTalent = caller(match)
+    const optedOutTalent = caller(hidden)
+    await matchingTalent.auth.enableMode({ mode: "talent" })
+    await optedOutTalent.auth.enableMode({ mode: "talent" })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    const page = await api.deck.next({ sessionId: session.sessionId })
+    expect(page.cards).toHaveLength(pool.length)
+    expect(page.cards.every((card) => card.reasons.every(({ code }) => code !== "role"))).toBe(true)
+    expect(JSON.stringify(page)).not.toContain("complexion")
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual(["complexion"])
+    expect((await optedOutTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    // The refill before that page queued nobody, so it logged nothing.
+    expect(await auditRows()).not.toContainEqual(expect.objectContaining({ source: "deck.refill" }))
+
+    // Attribution follows the talent's current choice: turning matching off, or clearing the
+    // value, removes it.
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion", isVisible: false })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion", isVisible: true })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual(["complexion"])
+    await matchingTalent.talent.attributes.set({ definitionKey: "complexion" })
+    expect((await matchingTalent.talent.studio.get()).editor.sensitiveMatches).toEqual([])
+
     const [ownedRole] = await db.select({ projectId: schema.roles.projectId })
       .from(schema.roles).where(eq(schema.roles.id, briefed))
     await api.project.archive({ projectId: ownedRole!.projectId })
+    const countBeforeRejection = (await auditRows()).length
     await expect(api.search.query({ roleId: briefed, filters: complexion })).rejects.toMatchObject({
       code: "BAD_REQUEST", message: expect.stringContaining("active role"),
     })
+    expect((await auditRows()).length).toBe(countBeforeRejection)
+
+    // The audit trail outlives the booker profile.
+    await db.delete(schema.bookerProfiles).where(eq(schema.bookerProfiles.userId, userId))
+    expect((await auditRows()).length).toBe(countBeforeRejection)
+  })
+
+  it("keeps a withheld multi-select sensitive value neutral", async () => {
+    const w = await world()
+    const key = `sensitive_multi_${tag()}`
+    const [definition] = await db.insert(schema.attributeDefinitions).values({
+      key, label: "Test sensitive", tier: "sensitive", dataType: "multi_select", options: ["x", "y", "prefer_not_to_say"],
+    }).returning({ id: schema.attributeDefinitions.id })
+    createdAttributeKeys.push(key)
+    const [withheld, unset, mixed] = await Promise.all([
+      liveTalent(w, "sensitive-withheld"), liveTalent(w, "sensitive-multi-unset"), liveTalent(w, "sensitive-mixed"),
+    ])
+    await db.insert(schema.talentAttributes).values([
+      { talentId: withheld, definitionId: definition!.id, valueText: "prefer_not_to_say", isVisible: true },
+      { talentId: mixed, definitionId: definition!.id, valueText: "prefer_not_to_say,y", isVisible: true },
+    ])
+    const { userId, api } = await booker(w, "sensitive-multi-withheld")
+    const briefed = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
+    const session = await api.deck.start({ roleId: briefed, filters: { attributes: { [key]: { anyOf: ["x"] } } } })
+    const byId = new Map((await queue(session.sessionId)).map((row) => [row.talentId, row]))
+    // Withholding scores like having nothing on record; a real other answer still counts as a miss.
+    expect(byId.get(withheld)!.score).toBe(byId.get(unset)!.score)
+    expect(Number(byId.get(mixed)!.score)).toBeLessThan(Number(byId.get(unset)!.score))
   })
 
   it("rejects unknown attributes and incorrectly typed standard filters", async () => {
@@ -579,7 +879,7 @@ describe("deck.next", () => {
     const roleId = await role(userId, { categoryId: w.categoryId, brief: "Lead in a Lagos drama" })
     const { sessionId } = await api.deck.start({
       roleId,
-      filters: { attributes: { complexion: { anyOf: ["dark"] }, hair: { anyOf: ["brown"] } } },
+      filters: { attributes: { complexion: { anyOf: ["deep"] }, hair: { anyOf: ["brown"] } } },
     })
     expect((await api.deck.next({ sessionId, limit: 1 })).cards).toHaveLength(1)
 
@@ -594,7 +894,7 @@ describe("deck.next", () => {
       expect(page.cards).toHaveLength(1)
       expect(page.exhausted).toBe(true)
       // A new session with the same filters is still refused.
-      await expect(api.deck.start({ roleId, filters: { attributes: { complexion: { anyOf: ["dark"] } } } }))
+      await expect(api.deck.start({ roleId, filters: { attributes: { complexion: { anyOf: ["deep"] } } } }))
         .rejects.toMatchObject({ code: "BAD_REQUEST" })
     } finally {
       await db.update(schema.attributeDefinitions).set({ tier: "standard" })

@@ -329,8 +329,8 @@ function attributeValues(definition: Definition, input: AttributeInput) {
 }
 
 /**
- * Sets, clears or re-shows one attribute. Sensitive values are stored for role-gated matching
- * (M8) but never displayed or scored: completeness counts standard attributes only.
+ * Sets or clears one attribute. For sensitive details, `isVisible` is the talent's opt-in to use in
+ * briefed role matching, off until they turn it on. Only standard attributes can appear on the public profile or count toward completeness.
  */
 export async function setTalentAttribute(db: Db, userId: string, input: AttributeInput) {
   await ensureProfile(db, userId)
@@ -372,7 +372,8 @@ export async function setTalentAttribute(db: Db, userId: string, input: Attribut
           talentId: userId,
           definitionId: definition.id,
           ...values,
-          ...(input.isVisible !== undefined ? { isVisible: input.isVisible } : {}),
+          // Sensitive matching is opt-in: a new sensitive value starts unused unless the talent says so.
+          isVisible: input.isVisible ?? definition.tier !== "sensitive",
         })
         .onConflictDoUpdate({
           target: [schema.talentAttributes.talentId, schema.talentAttributes.definitionId],

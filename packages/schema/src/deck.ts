@@ -97,12 +97,18 @@ export const deckNextInput = z.object({
 
 /** The filters `deckFiltersSchema` holds that an exhausted deck may suggest dropping. */
 export const deckRelaxableFilterSchema = z.enum([
+  "query",
   "categoryIds",
   "cityIds",
   "regions",
+  "radius",
+  "willingToTravel",
+  "availabilityMonths",
+  "idVerified",
   "skillIds",
   "languageIds",
   "accentIds",
+  "rateDayMin",
   "rateDayMax",
   "hasShowreel",
   "minCredits",

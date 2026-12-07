@@ -8,6 +8,7 @@ import {
   type DeckGoal,
   type DeckQueuedCard,
   type DeckSwipeDirection,
+  type TalentFilters,
 } from "@workspace/schema"
 import { useCallback, useMemo, useRef, useState } from "react"
 
@@ -18,8 +19,8 @@ import { queryClient, trpcQuery } from "@/trpc/query-client"
 export const DECK_PAGE_SIZE = 10
 
 /** Opens a session (for a role, when given) and serves its first page. */
-async function openSession(roleId: string | null) {
-  const session = deckSessionSchema.parse(await trpc.deck.start.mutate({ roleId }))
+async function openSession(roleId: string | null, filters: TalentFilters) {
+  const session = deckSessionSchema.parse(await trpc.deck.start.mutate({ roleId, filters }))
   const page = deckPageSchema.parse(
     await trpc.deck.next.mutate({ sessionId: session.sessionId, limit: DECK_PAGE_SIZE }),
   )
@@ -38,11 +39,11 @@ type Progress = { sessionId: string; goal: DeckGoal; undosLeft: number | null }
  * Decisions (`swipe`, `undo`, `setGoal`) run one at a time, in order: an undo pressed while a
  * swipe is still in flight must take back that swipe, not the one before it.
  */
-export function useDeckSession(enabled: boolean, roleId: string | null) {
+export function useDeckSession(enabled: boolean, roleId: string | null, filters: TalentFilters) {
   const [attempt, setAttempt] = useState(0)
   const opening = useQuery({
-    queryKey: ["deck-session", roleId, attempt],
-    queryFn: () => openSession(roleId),
+    queryKey: ["deck-session", roleId, filters, attempt],
+    queryFn: () => openSession(roleId, filters),
     enabled,
     staleTime: Infinity,
     gcTime: 0,

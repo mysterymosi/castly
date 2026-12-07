@@ -53,8 +53,9 @@ const launchAccents = [
 ]
 
 const launchCities = [
-  { slug: "lagos", name: "Lagos", country: "NG", region: "south-west" },
-  { slug: "abuja", name: "Abuja", country: "NG", region: "north-central" },
+  // Public city centres from GeoNames, rounded to 0.001 degree.
+  { slug: "lagos", name: "Lagos", country: "NG", region: "south-west", latitude: 6.454, longitude: 3.395 },
+  { slug: "abuja", name: "Abuja", country: "NG", region: "north-central", latitude: 9.058, longitude: 7.495 },
 ]
 
 /**
@@ -104,7 +105,9 @@ await db
   .values(
     launchAttributeDefinitions.map(({ appliesTo, ...definition }) => ({
       ...definition,
-      appliesToCategoryIds: appliesTo === "on_camera" ? onCamera : allCategories,
+      appliesToCategoryIds: appliesTo === "on_camera" ? onCamera : appliesTo === "crew"
+        ? launchCategories.filter((category) => category.kind === "crew").map(({ slug }) => idBySlug.get(slug)!)
+        : allCategories,
     })),
   )
   .onConflictDoNothing({ target: attributeDefinitions.key })

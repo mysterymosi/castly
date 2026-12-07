@@ -87,6 +87,11 @@ export const studioEditorSchema = z.object({
   ),
   /** Active definitions the talent sets in the attributes editor (taxonomy keys excluded). */
   attributeDefinitions: z.array(attributeDefinitionOptionSchema),
+  /**
+   * Sensitive attribute keys that fully matched a briefed role on a card a booker was served, and
+   * that the talent still has saved and allowed for matching.
+   */
+  sensitiveMatches: z.array(z.string()),
   languageOptions: z.array(taxonomyOption),
   accentOptions: z.array(taxonomyOption),
 })

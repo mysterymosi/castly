@@ -1,4 +1,5 @@
 import {
+  allowsSensitiveFilters,
   checkAttributeFilters,
   type FilterAttributeTier,
   type ScoringContext,
@@ -6,7 +7,7 @@ import {
 } from "@workspace/core"
 import type { Db } from "@workspace/db"
 import { schema } from "@workspace/db"
-import type { RoleRequirement, RoleRequirements, TalentFilters } from "@workspace/schema"
+import { searchQueryPrefixesLastWord, type RoleRequirement, type RoleRequirements, type TalentFilters } from "@workspace/schema"
 import {
   and,
   arrayOverlaps,
@@ -23,7 +24,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm"
-import type { SelectedFields } from "drizzle-orm/pg-core"
+import { alias, type SelectedFields } from "drizzle-orm/pg-core"
 
 import { BookerError } from "../booker/errors.js"
 import { hasProfessionalApproval } from "../booker/verification.js"
@@ -49,6 +50,7 @@ type StandardAttribute = {
 type TalentPoolScope = {
   bookerId: string
   roleId: string | null
+  projectId: string | null
   /** On a refill: the session whose queued talents (served or not) stage 1 must skip. */
   excludeQueuedIn?: string
   /** The booker's country (from their city); talents elsewhere are out of scope. */
@@ -123,6 +125,24 @@ async function activeTaxonomySlugs(db: Reader, key: "languages" | "accents", wan
  */
 export type FilterMode = "strict" | "resume"
 
+export async function loadOwnedRole(db: Reader, bookerId: string, roleId: string | null) {
+  if (!roleId) return null
+  const [role] = await db
+    .select({
+      projectId: schema.roles.projectId,
+      categoryId: schema.roles.categoryId,
+      brief: schema.roles.brief,
+      requirements: schema.roles.requirements,
+      projectStatus: schema.projects.status,
+    })
+    .from(schema.roles)
+    .innerJoin(schema.projects, eq(schema.roles.projectId, schema.projects.id))
+    .where(and(eq(schema.roles.id, roleId), eq(schema.projects.bookerId, bookerId)))
+    .limit(1)
+  if (!role) throw new ProjectError("Role not found", "role_not_found")
+  return { ...role, requirements: role.requirements as RoleRequirements }
+}
+
 /**
  * Resolves the booker, role and filters into a stage 1 scope, and runs the sensitive-attribute
  * guard before anything reaches SQL. Throws `profile_required` without a booker profile and
@@ -148,27 +168,8 @@ export async function resolveTalentPool(
     .limit(1)
   if (!booker) throw new BookerError("Finish your booker profile first", "profile_required")
 
-  let role: {
-    categoryId: string | null
-    brief: string | null
-    requirements: RoleRequirements
-    projectStatus: "active" | "archived"
-  } | null = null
-  if (roleId) {
-    const [owned] = await db
-      .select({
-        categoryId: schema.roles.categoryId,
-        brief: schema.roles.brief,
-        requirements: schema.roles.requirements,
-        projectStatus: schema.projects.status,
-      })
-      .from(schema.roles)
-      .innerJoin(schema.projects, eq(schema.roles.projectId, schema.projects.id))
-      .where(and(eq(schema.roles.id, roleId), eq(schema.projects.bookerId, bookerId)))
-      .limit(1)
-    if (!owned) throw new ProjectError("Role not found", "role_not_found")
-    role = { ...owned, requirements: owned.requirements as RoleRequirements }
-  }
+  const role = await loadOwnedRole(db, bookerId, roleId)
+  const briefed = allowsSensitiveFilters(role)
 
   const attributes = filters.attributes ?? {}
   let keys = Object.keys(attributes)
@@ -177,14 +178,13 @@ export async function resolveTalentPool(
   const tiers: Record<string, FilterAttributeTier> = Object.fromEntries(
     definitions.flatMap(({ key, tier }) => tier === "prohibited" ? [] : [[key, tier] as const]),
   )
-  const guardRole = role?.projectStatus === "active" ? role : null
-  let check = checkAttributeFilters(keys, tiers, guardRole)
+  let check = checkAttributeFilters(keys, tiers, role)
   // Resuming: drop what fails (retired keys first, then sensitive keys without a brief) and check
   // again. Each pass removes at least one key, so this ends.
   while (!check.ok && mode === "resume") {
     const failing = new Set(check.keys)
     keys = keys.filter((key) => !failing.has(key))
-    check = checkAttributeFilters(keys, tiers, guardRole)
+    check = checkAttributeFilters(keys, tiers, role)
   }
   if (!check.ok) {
     const list = check.keys.map((key) => `"${key}"`).join(", ")
@@ -194,6 +194,18 @@ export async function resolveTalentPool(
           `${list} can only be used on an active role with a written brief`,
           "sensitive_requires_brief",
         )
+  }
+
+  const sensitiveAttributes: RoleRequirements = {}
+  for (const key of check.sensitive) {
+    const { dataType, options } = byKey.get(key)!
+    const requirement = attributes[key]!
+    const problem = requirementShapeError(key, dataType, requirement, options)
+    if (problem) {
+      if (mode === "resume") continue
+      throw new DeckError(problem, "invalid_attribute_filter")
+    }
+    sensitiveAttributes[key] = requirement
   }
 
   const standardAttributes: StandardAttribute[] = []
@@ -221,7 +233,7 @@ export async function resolveTalentPool(
   }
   const effectiveAttributes: RoleRequirements = {
     ...Object.fromEntries(standardAttributes.map(({ key, requirement }) => [key, requirement])),
-    ...Object.fromEntries(check.sensitive.map((key) => [key, attributes[key]!])),
+    ...sensitiveAttributes,
   }
   const { attributes: _requested, ...otherFilters } = filters
   const effectiveFilters: TalentFilters = Object.keys(effectiveAttributes).length > 0
@@ -241,15 +253,18 @@ export async function resolveTalentPool(
   // requirement whose definition has since been retired has no tier and drops out.
   const requirements: RoleRequirements = {
     ...role?.requirements,
-    ...Object.fromEntries(check.sensitive.map((key) => [key, attributes[key]!])),
+    ...sensitiveAttributes,
   }
   const scoringRequirements: ScoringRequirement[] = Object.entries(requirements).flatMap(
-    ([key, requirement]) => (Object.hasOwn(tiers, key) ? [{ key, tier: tiers[key]!, requirement }] : []),
+    ([key, requirement]) => (Object.hasOwn(tiers, key) && (tiers[key] === "standard" || briefed)
+      ? [{ key, tier: tiers[key]!, requirement, text: byKey.get(key)?.dataType === "text" }]
+      : []),
   )
 
   return {
     bookerId,
     roleId,
+    projectId: role?.projectId ?? null,
     country: booker.country,
     bookerVerified: await hasProfessionalApproval(db, bookerId),
     categorySets,
@@ -259,13 +274,80 @@ export async function resolveTalentPool(
       verticalWeights,
       booker: { cityId: booker.cityId, region: booker.region, country: booker.country },
       role: role
-        ? { briefed: role.projectStatus === "active" && Boolean(role.brief?.trim()), requirements: scoringRequirements }
+        ? { briefed, requirements: scoringRequirements }
         : null,
     },
   }
 }
 
+export type TalentPoolTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0]
+type AuditSource = typeof schema.sensitiveFilterAudit.$inferInsert.source
+
+/**
+ * Logs one use of a briefed role's sensitive preferences. `resultCount` is the number of talent
+ * the use matched in total, or `{ atLeast }` for a broad live count that stopped at its cap. It may be a function,
+ * so a count only runs when there is something to audit.
+ */
+export async function auditSensitiveFilters(
+  tx: TalentPoolTransaction,
+  scope: TalentPoolScope,
+  source: AuditSource,
+  resultCount: number | (() => Promise<number>) | { atLeast: number },
+  actorId?: string,
+) {
+  const { bookerId, roleId, projectId, scoring } = scope
+  if (!roleId || !scoring.role?.briefed) return
+  const sensitive = scoring.role.requirements.filter(({ tier }) => tier === "sensitive")
+  if (sensitive.length === 0) return
+  const attributes = Object.fromEntries(sensitive.map(({ key, requirement }) => [key, requirement]))
+  const resultCountIsLowerBound = typeof resultCount === "object"
+  const count = typeof resultCount === "function" ? await resultCount()
+    : resultCountIsLowerBound ? resultCount.atLeast : resultCount
+  await tx.insert(schema.sensitiveFilterAudit).values({
+    bookerId, roleId, projectId, attributes, resultCount: count, resultCountIsLowerBound, source, actorId,
+  })
+}
+
 const ts = schema.talentSearch
+
+/** Great-circle distance between public city centres, in kilometres. */
+function withinRadius(db: Reader, radius: NonNullable<TalentFilters["radius"]>) {
+  const centre = alias(schema.cities, "radius_centre")
+  const place = schema.cities
+  const latitudeDelta = sql`radians(${place.latitude} - ${centre.latitude}) / 2`
+  const longitudeDelta = sql`radians(${place.longitude} - ${centre.longitude}) / 2`
+  const distance = sql`12742 * asin(sqrt(least(1.0,
+    power(sin(${latitudeDelta}), 2) + cos(radians(${centre.latitude})) *
+    cos(radians(${place.latitude})) * power(sin(${longitudeDelta}), 2)
+  )))`
+  return exists(db.select({ one: sql`1` }).from(place)
+    .innerJoin(centre, eq(centre.id, radius.cityId))
+    .where(and(
+      eq(place.id, ts.cityId), eq(place.active, true), eq(centre.active, true),
+      sql`${place.latitude} is not null and ${centre.latitude} is not null`,
+      sql`${distance} <= ${radius.km}`,
+    )))
+}
+
+function locationCondition(db: Reader, f: TalentFilters, willingToTravel: SQL) {
+  const location = and(
+    f.cityIds ? inArray(ts.cityId, f.cityIds) : undefined,
+    f.regions ? inArray(ts.region, f.regions) : undefined,
+    f.radius ? withinRadius(db, f.radius) : undefined,
+  )
+  if (!f.willingToTravel) return location
+  return location ? or(location, willingToTravel) : willingToTravel
+}
+
+function hasVerifiedId(db: Reader) {
+  const v = schema.verifications
+  return exists(db.select({ one: sql`1` }).from(v).where(and(
+    eq(v.userId, ts.talentId),
+    eq(v.tier, "id"),
+    eq(v.status, "approved"),
+    or(isNull(v.expiresAt), gt(v.expiresAt, sql`now()`)),
+  )))
+}
 
 function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: StandardAttribute) {
   if ("anyOf" in requirement) {
@@ -274,6 +356,14 @@ function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: St
       const selected = db.select({ id: table.id }).from(table)
         .where(and(eq(table.active, true), inArray(table.slug, requirement.anyOf)))
       return sql`${ids} && ARRAY(${selected})`
+    }
+    if (dataType === "text") {
+      // Same rule as `textAttributeMatches` in scoring: the typed text appears anywhere in the
+      // value, ignoring case. Free-text fields are often lists ("ARRI Alexa Mini, Sony FX6").
+      const needles = requirement.anyOf.map((choice) => choice.trim()).filter(Boolean)
+      if (needles.length === 0) return sql`false`
+      return or(...needles.map((needle) =>
+        sql`strpos(lower(${ts.attrs} ->> ${key}::text), lower(${needle}::text)) > 0`))
     }
     return or(...requirement.anyOf.map((choice) => {
       const value = dataType === "multi_select" ? [choice] : choice
@@ -289,6 +379,27 @@ function matchesStandardAttribute(db: Reader, { key, dataType, requirement }: St
     requirement.min !== undefined ? sql`${value} >= to_jsonb(${requirement.min}::numeric)` : undefined,
     requirement.max !== undefined ? sql`${value} <= to_jsonb(${requirement.max}::numeric)` : undefined,
   )
+}
+
+/** A day rate that this booker cannot use for budget comparisons. */
+export function isRateOnRequest(bookerVerified: boolean) {
+  return sql<boolean>`${or(
+    isNull(ts.rateDayMin),
+    eq(ts.rateVisibility, "hidden"),
+    bookerVerified ? undefined : eq(ts.rateVisibility, "verified_bookers"),
+  )}`
+}
+
+/**
+ * A keyword query as a tsquery. `websearch_to_tsquery` reads it like a search box (quoted phrases,
+ * `-word` to exclude, `or`), and `search_unaccent` folds accents the way `search_tsv` was built. A
+ * last word still being typed also matches as a prefix, so "Lufo" finds "Lufodo" in the live
+ * count and the results alike: the last lexeme of the parsed query gains `:*`.
+ */
+function keywordQuery(query: string) {
+  const parsed = sql`websearch_to_tsquery('simple', public.search_unaccent(${query}))`
+  if (!searchQueryPrefixesLastWord(query)) return parsed
+  return sql`to_tsquery('simple', regexp_replace(${parsed}::text, ${"'((?:[^']|'')*)'$"}, ${"'\\1':*"}))`
 }
 
 /** Eligibility rules for both deck and explicit search. */
@@ -322,22 +433,31 @@ function talentPoolConditions(db: Reader, scope: TalentPoolScope) {
   const conditions: (SQL | undefined)[] = [
     eq(ts.status, "live"),
     ne(ts.talentId, scope.bookerId),
+    f.query ? sql`${ts.searchTsv} @@ ${keywordQuery(f.query)}` : undefined,
     scope.country ? eq(ts.country, scope.country) : undefined,
     ...scope.categorySets.map((ids) => arrayOverlaps(ts.categoryIds, ids)),
-    f.cityIds ? inArray(ts.cityId, f.cityIds) : undefined,
-    f.regions ? inArray(ts.region, f.regions) : undefined,
+    // With a location, "willing to travel" widens it: local talent, or anyone in scope who will
+    // travel in. Without one it narrows the pool to talent who travel.
+    locationCondition(db, f, eq(ts.willingToTravel, true)),
+    f.availabilityMonths ? not(arrayOverlaps(ts.bookedMonths, f.availabilityMonths)) : undefined,
+    f.idVerified ? hasVerifiedId(db) : undefined,
     f.skillIds ? arrayOverlaps(ts.skillIds, f.skillIds) : undefined,
     f.languageIds ? arrayOverlaps(ts.languageIds, f.languageIds) : undefined,
     f.accentIds ? arrayOverlaps(ts.accentIds, f.accentIds) : undefined,
     // A budget never drops a talent whose rate this booker can't see (PRD §7.3): hidden or unset
     // rates, and verified-only rates for an unverified booker. Excluding those would reveal the
     // price. They stay in the pool as "on request".
-    f.rateDayMax !== undefined
+    f.rateDayMin !== undefined || f.rateDayMax !== undefined
       ? or(
-          isNull(ts.rateDayMin),
-          eq(ts.rateVisibility, "hidden"),
-          scope.bookerVerified ? undefined : eq(ts.rateVisibility, "verified_bookers"),
-          lte(ts.rateDayMin, String(f.rateDayMax)),
+          isRateOnRequest(scope.bookerVerified),
+          // The talent's quoted range overlaps the budget: their top rate reaches the minimum
+          // (a single quoted rate counts as both ends), and their lowest rate fits the maximum.
+          and(
+            f.rateDayMin !== undefined
+              ? sql`coalesce(${ts.rateDayMax}, ${ts.rateDayMin}) >= ${String(f.rateDayMin)}`
+              : undefined,
+            f.rateDayMax !== undefined ? lte(ts.rateDayMin, String(f.rateDayMax)) : undefined,
+          ),
         )
       : undefined,
     f.hasShowreel ? eq(ts.hasShowreel, true) : undefined,

@@ -83,6 +83,9 @@ export default async function BookerDeckPage({ params, searchParams }: PageProps
         <p className="text-xs text-muted-foreground">
           {[booker.companyName, booker.vertical.replaceAll("_", " "), booker.cityName].filter(Boolean).join(" · ")}
         </p>
+        <Link href={`/sensitive-audit?bookerId=${bookerId}`} className="w-fit text-xs font-medium underline underline-offset-4">
+          Open sensitive-filter audit history
+        </Link>
       </div>
 
       <section className="flex flex-col gap-2">

@@ -11,6 +11,7 @@ import {
 import { and, asc, eq, exists, inArray, isNull, max, not, sql } from "drizzle-orm"
 import type { z } from "zod"
 
+import { auditSensitiveFilters, type TalentPoolTransaction } from "../search/talent-pool.js"
 import { countCandidates, resolveCandidateScope, type CandidateScope, type Reader } from "./candidates.js"
 import { DeckError } from "./errors.js"
 import { deckCard } from "./preview.js"
@@ -57,14 +58,16 @@ async function unservedCount(db: Reader, sessionId: string, bookerId: string) {
 }
 
 /** Re-runs stages 1–3 for the session, skipping everyone already queued, and appends the result. */
-async function refill(db: Reader & Pick<Db, "insert">, sessionId: string, scope: CandidateScope) {
-  const ranked = await rankCandidates(db, { ...scope, excludeQueuedIn: sessionId })
+async function refill(tx: TalentPoolTransaction, sessionId: string, scope: CandidateScope) {
+  const ranked = await rankCandidates(tx, { ...scope, excludeQueuedIn: sessionId })
+  // An exhausted deck refills on every page; only a refill that queued someone is a use worth logging.
   if (ranked.length === 0) return 0
-  const [last] = await db
+  await auditSensitiveFilters(tx, scope, "deck.refill", ranked.length)
+  const [last] = await tx
     .select({ position: max(schema.deckQueue.position) })
     .from(schema.deckQueue)
     .where(eq(schema.deckQueue.sessionId, sessionId))
-  await db.insert(schema.deckQueue).values(queueRows(sessionId, ranked, (last?.position ?? -1) + 1))
+  await tx.insert(schema.deckQueue).values(queueRows(sessionId, ranked, (last?.position ?? -1) + 1))
   return ranked.length
 }
 
@@ -179,7 +182,13 @@ export async function nextCards(
   const cards = await Promise.all(
     page.map(async (row) => {
       const card = await deckCard(db, bookerId, byId.get(row.talentId)!)
-      const reasons = row.reasons as DeckReason[]
+      const reasons = row.reasons.flatMap(({ privateContribution, ...reason }) => {
+        if (!privateContribution) return [reason as DeckReason]
+        const matched = reason.detail?.matched
+        return Array.isArray(matched) && matched.length > 0
+          ? [{ code: "role" as const, contribution: 0, detail: { matched } }]
+          : []
+      })
       return { ...card, position: row.position, reasons, reasonText: reasonText(card, reasons) }
     }),
   )

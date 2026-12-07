@@ -206,7 +206,7 @@ describe("studio content", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" })
   })
 
-  it("rates: hidden rates are absent for others and from search; visibility never moves scores", async () => {
+  it("rates: hiding removes amounts from the search projection and never moves scores", async () => {
     const { userId, api } = await talent("content-rates")
     const set = await api.talent.rates.set({
       rates: [
@@ -217,15 +217,30 @@ describe("studio content", () => {
     expect(set.talent.rates).toHaveLength(2)
     await api.talent.studio.publish()
     const live = await profileRow(userId)
-    expect(Number((await searchRow(userId)).rateDayMin)).toBe(150_000)
+    const liveSearch = await searchRow(userId)
+    expect(Number(liveSearch.rateDayMin)).toBe(150_000)
+    expect(Number(live.completenessScore)).toBeGreaterThan(0)
+    expect(Number(live.qualityScore)).toBeGreaterThan(0)
 
     const hidden = await api.talent.studio.updateProfile({ rateVisibility: "hidden" })
     expect(hidden.talent.rates).toHaveLength(2)
     expect(await asStranger(userId)).not.toHaveProperty("rates")
-    expect((await searchRow(userId)).rateDayMin).toBeNull()
+    const unchanged = {
+      completenessScore: liveSearch.completenessScore,
+      qualityScore: liveSearch.qualityScore,
+    }
+    // Hiding alone must not move a score, even briefly before the next recomputation.
+    expect(await searchRow(userId)).toMatchObject({ rateDayMin: null, rateDayMax: null, ...unchanged })
+    expect(await profileRow(userId)).toMatchObject({
+      completenessScore: live.completenessScore,
+      qualityScore: live.qualityScore,
+    })
+    // And recomputing with the rate hidden gives the same scores.
+    await api.talent.studio.publish()
     const after = await profileRow(userId)
     expect(after.completenessScore).toBe(live.completenessScore)
     expect(after.qualityScore).toBe(live.qualityScore)
+    expect(await searchRow(userId)).toMatchObject(unchanged)
 
     await expect(
       api.talent.rates.set({
@@ -278,6 +293,14 @@ describe("studio content", () => {
     expect(afterSensitive.qualityScore).toBe(baseline.qualityScore)
     // The default template has an Attributes section; a sensitive value adds nothing to it.
     expect(sensitive.talent.content.attributes).toEqual([])
+    // Role matching on a sensitive value is opt-in: saving one leaves it off until turned on, and
+    // changing the value later keeps the talent's choice.
+    const complexion = definition(state, "complexion")
+    const stored = (s: typeof sensitive) => s.editor.attributes.find((a) => a.definitionId === complexion.id)
+    expect(stored(sensitive)).toMatchObject({ valueText: "deep", isVisible: false })
+    await api.talent.attributes.set({ definitionKey: "complexion", isVisible: true })
+    expect(stored(await api.talent.attributes.set({ definitionKey: "complexion", valueText: "medium" })))
+      .toMatchObject({ valueText: "medium", isVisible: true })
 
     await expect(
       api.talent.attributes.set({ definitionKey: "hair", valueText: "purple" })

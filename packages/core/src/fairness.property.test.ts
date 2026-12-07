@@ -36,6 +36,7 @@ const scored: fc.Arbitrary<ScoredCandidate> = fc.record({
   boost: fc.constant(0),
   score: fc.double({ min: 0, max: 10, noNaN: true }),
   reasons: fc.constant([]),
+  sensitiveMatches: fc.constant([]),
   components: fc.constant(zero),
 })
 
@@ -178,6 +179,7 @@ function scoredBase(talentId: string, score: number): ScoredCandidate {
     boost: 0,
     score,
     reasons: [],
+    sensitiveMatches: [],
     components: zero,
   }
 }

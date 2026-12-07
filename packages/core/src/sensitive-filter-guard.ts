@@ -1,6 +1,12 @@
 /** `attribute_definitions.tier` for a filterable attribute. `prohibited` never has a row. */
 export type FilterAttributeTier = "standard" | "sensitive"
 
+type CastingRole = { brief: string | null; projectStatus: "active" | "archived" } | null
+
+export function allowsSensitiveFilters(role: CastingRole) {
+  return role?.projectStatus === "active" && Boolean(role.brief?.trim())
+}
+
 export type AttributeFilterCheck =
   | { ok: true; standard: string[]; sensitive: string[] }
   | { ok: false; reason: "unknown_attribute" | "sensitive_requires_brief"; keys: string[] }
@@ -16,14 +22,13 @@ export type AttributeFilterCheck =
 export function checkAttributeFilters(
   keys: readonly string[],
   tiers: Readonly<Record<string, FilterAttributeTier>>,
-  role: { brief: string | null } | null,
+  role: CastingRole,
 ): AttributeFilterCheck {
   const unknown = keys.filter((key) => !Object.hasOwn(tiers, key))
   if (unknown.length > 0) return { ok: false, reason: "unknown_attribute", keys: unknown }
 
   const sensitive = keys.filter((key) => tiers[key] === "sensitive")
-  const briefed = Boolean(role?.brief?.trim())
-  if (sensitive.length > 0 && !briefed) {
+  if (sensitive.length > 0 && !allowsSensitiveFilters(role)) {
     return { ok: false, reason: "sensitive_requires_brief", keys: sensitive }
   }
   return { ok: true, standard: keys.filter((key) => tiers[key] === "standard"), sensitive }

@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/auth"
 const nav = [
   { href: "/verification", label: "Verification" },
   { href: "/deck", label: "Deck inspector" },
+  { href: "/sensitive-audit", label: "Sensitive audit" },
   { href: "/ranking", label: "Ranking settings" },
 ]
 
@@ -17,7 +18,7 @@ export default async function ConsoleLayout({ children }: LayoutProps<"/">) {
         <Link href="/" className="font-medium">
           Castly ops
         </Link>
-        <nav className="flex gap-4">
+        <nav className="flex flex-wrap gap-x-4 gap-y-2">
           {nav.map((item) => (
             <Link key={item.href} href={item.href} className="text-muted-foreground hover:text-foreground">
               {item.label}

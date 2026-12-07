@@ -53,6 +53,9 @@ const bookerCode = {
   profile_required: "PRECONDITION_FAILED",
   unknown_category: "BAD_REQUEST",
   shortlist_not_found: "NOT_FOUND",
+  saved_filter_not_found: "NOT_FOUND",
+  saved_filter_name_taken: "CONFLICT",
+  saved_filter_limit: "PRECONDITION_FAILED",
   not_on_shortlist: "BAD_REQUEST",
   work_email_unavailable: "PRECONDITION_FAILED",
   verification_already_pending: "CONFLICT",
@@ -79,6 +82,7 @@ const interestCode = {
 } as const
 
 const adminCode = {
+  audit_cursor_not_found: "BAD_REQUEST",
   booker_not_found: "NOT_FOUND",
   invalid_ranking_setting: "BAD_REQUEST",
   verification_not_pending: "CONFLICT",

@@ -12,6 +12,7 @@ import {
   primaryKey,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core"
 
@@ -100,6 +101,30 @@ export const bookerProfiles = pgTable(
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [index("booker_profiles_city_id_idx").on(table.cityId)],
+)
+
+/**
+ * A booker's reusable filter set, independent of projects and roles. Names are unique per booker,
+ * ignoring case. `filters` holds `TalentFilters` as validated when saved; the schema may have moved
+ * on since, so readers parse it per row.
+ */
+export const savedFilters = pgTable(
+  "saved_filters",
+  {
+    id: primaryUuid(),
+    bookerId: uuid("booker_id")
+      .notNull()
+      .references(() => bookerProfiles.userId, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    filters: jsonb("filters").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("saved_filters_booker_name_unique").on(table.bookerId, sql`lower(${table.name})`),
+    check("saved_filters_name_length", sql`char_length(btrim(${table.name})) between 1 and 80`),
+    check("saved_filters_filters_object", sql`jsonb_typeof(${table.filters}) = 'object'`),
+  ],
 )
 
 export const projects = pgTable(

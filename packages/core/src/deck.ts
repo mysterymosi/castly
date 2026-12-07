@@ -81,6 +81,18 @@ export type ScoringRequirement = {
   key: string
   tier: "standard" | "sensitive"
   requirement: RoleRequirement
+  /** A free-text attribute: `anyOf` entries match as substrings (`textAttributeMatches`). */
+  text?: boolean
+}
+
+/**
+ * The one rule for free-text attributes (equipment, software, genres), shared with the SQL filter:
+ * the typed text appears anywhere in the talent's value, ignoring case and surrounding spaces.
+ * Talents type these freely, often as lists, so whole-value equality almost never matches.
+ */
+export function textAttributeMatches(value: string, choice: string) {
+  const needle = choice.trim().toLowerCase()
+  return needle.length > 0 && value.toLowerCase().includes(needle)
 }
 
 export type ScoringContext = {
@@ -112,11 +124,15 @@ export type DeckReason = {
   code: ScoreTerm | "exposure" | "exploration"
   contribution: number
   detail?: Record<string, string | readonly string[]>
+  /** A role score that incorporates sensitive preferences. Keep the amount on the server. */
+  privateContribution?: true
 }
 
 export type ScoredCandidate = DeckCandidate & {
   score: number
   reasons: DeckReason[]
+  /** Private attribution for a served card. Never included in booker-facing reasons. */
+  sensitiveMatches: string[]
   /** Every term's weighted contribution, zeros included, for the inspector. */
   components: Record<ScoreTerm, number>
 }
@@ -141,12 +157,19 @@ export const UNKNOWN_MATCH = 0.5
 const RANGE_TOLERANCE = 0.1
 
 /** How well one value meets one requirement, 0–1. Never excludes: worst case is 0. */
-export function requirementMatch(requirement: RoleRequirement, value: AttributeValue | undefined) {
+export function requirementMatch(
+  requirement: RoleRequirement,
+  value: AttributeValue | undefined,
+  options: { text?: boolean } = {},
+) {
   if (value === undefined) return UNKNOWN_MATCH
   if ("equals" in requirement) return value === requirement.equals ? 1 : 0
   if ("anyOf" in requirement) {
     const values = typeof value === "string" ? [value] : Array.isArray(value) ? value : []
-    return values.some((v) => requirement.anyOf.includes(v)) ? 1 : 0
+    const matches = options.text
+      ? (v: string) => requirement.anyOf.some((choice) => textAttributeMatches(v, choice))
+      : (v: string) => requirement.anyOf.includes(v)
+    return values.some(matches) ? 1 : 0
   }
   if (typeof value !== "number") return UNKNOWN_MATCH
   const { min, max } = requirement
@@ -162,24 +185,27 @@ export function requirementMatch(requirement: RoleRequirement, value: AttributeV
 /**
  * `roleSoftMatch` (PRD §7.2.3): the mean match across the role's requirements, 0–1. A soft
  * weight only — a talent outside every requirement still scores, just lower. Sensitive
- * requirements are dropped unless the role is briefed. Returns the keys that fully matched.
+ * requirements are dropped unless the role is briefed.
  */
 export function roleSoftMatch(
   attributes: DeckCandidate["attributes"],
   role: ScoringContext["role"],
-): { value: number; matched: string[] } {
+): { value: number; matched: string[]; sensitiveMatches: string[] } {
   const requirements = (role?.requirements ?? []).filter(
     (r) => r.tier === "standard" || role!.briefed,
   )
-  if (requirements.length === 0) return { value: 0, matched: [] }
+  if (requirements.length === 0) return { value: 0, matched: [], sensitiveMatches: [] }
   let total = 0
   const matched: string[] = []
-  for (const { key, requirement } of requirements) {
-    const match = requirementMatch(requirement, attributes[key])
+  const sensitiveMatches: string[] = []
+  for (const { key, tier, requirement, text } of requirements) {
+    const match = requirementMatch(requirement, attributes[key], { text })
     total += match
-    if (match === 1) matched.push(key)
+    // Only a full match is credited, for sensitive keys as for standard ones: partial credit can
+    // still leave a talent below a candidate with nothing on record.
+    if (match === 1) (tier === "sensitive" ? sensitiveMatches : matched).push(key)
   }
-  return { value: total / requirements.length, matched }
+  return { value: total / requirements.length, matched, sensitiveMatches }
 }
 
 /** The highest score the organic terms can reach under these weights (each term tops out at 1). */
@@ -209,6 +235,7 @@ export function scoreCandidate(candidate: DeckCandidate, context: ScoringContext
   const hasRole = context.role !== null
   const geo = geoProximity(candidate, context.booker)
   const role = roleSoftMatch(candidate.attributes, context.role)
+  const sensitiveRole = context.role?.briefed && context.role.requirements.some(({ tier }) => tier === "sensitive")
 
   const components: Record<ScoreTerm, number> = {
     vertical: weights.vertical * verticalCategoryMatch(candidate.categoryIds, context.verticalWeights),
@@ -229,11 +256,15 @@ export function scoreCandidate(candidate: DeckCandidate, context: ScoringContext
   for (const code of Object.keys(components) as ScoreTerm[]) {
     const contribution = components[code]
     if (contribution <= 0) continue
-    reasons.push(detail[code] ? { code, contribution, detail: detail[code] } : { code, contribution })
+    reasons.push({ code, contribution,
+      ...(detail[code] && { detail: detail[code] }),
+      ...(code === "role" && sensitiveRole && { privateContribution: true as const }),
+    })
   }
 
   const score = Object.values(components).reduce((sum, value) => sum + value, 0)
-  return { ...candidate, score, reasons, components }
+  const sensitiveMatches = weights.role > 0 ? role.sensitiveMatches : []
+  return { ...candidate, score, reasons, components, sensitiveMatches }
 }
 
 /**
