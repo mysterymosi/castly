@@ -31,9 +31,10 @@ export const sensitiveFilterAudit = pgTable(
   "sensitive_filter_audit",
   {
     id: primaryUuid(),
-    // No foreign keys on booker or role: the audit trail must outlive a deleted profile or role.
+    // Retain these IDs when a booker, role or project is deleted.
     bookerId: uuid("booker_id").notNull(),
     roleId: uuid("role_id").notNull(),
+    projectId: uuid("project_id"),
     attributes: jsonb("attributes").$type<Record<string, unknown>>().notNull(),
     resultCount: integer("result_count").notNull(),
     /** True when `result_count` is a floor: a live count that stopped at its cap ("1,000+"). */
@@ -43,6 +44,7 @@ export const sensitiveFilterAudit = pgTable(
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (table) => [
+    index("sensitive_filter_audit_created_idx").on(table.createdAt.desc(), table.id.desc()),
     index("sensitive_filter_audit_booker_created_idx").on(table.bookerId, table.createdAt.desc()),
     index("sensitive_filter_audit_role_created_idx").on(table.roleId, table.createdAt.desc()),
     check("sensitive_filter_audit_result_count_nonnegative", sql`${table.resultCount} >= 0`),

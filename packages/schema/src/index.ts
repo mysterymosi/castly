@@ -17,6 +17,7 @@ export * from "./interest"
 export * from "./message"
 export * from "./match"
 export * from "./admin-deck"
+export * from "./admin-sensitive-audit"
 
 export const healthSchema = z.object({
   ok: z.literal(true),

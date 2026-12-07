@@ -7,6 +7,8 @@ import {
   adminDeckRunSchema,
   adminDeckSessionInput,
   adminDeckSessionSchema,
+  adminSensitiveAuditInput,
+  adminSensitiveAuditSchema,
   healthSchema,
   professionalQueueInput,
   professionalQueueSchema,
@@ -22,6 +24,7 @@ import { listProfessionalVerifications, reviewProfessionalVerification } from ".
 import { callProcedure } from "../trpc/errors.js"
 import { inspectorBooker, inspectSession, runInspectorDeck, searchBookers } from "./deck-inspector.js"
 import { listRankingSettings, updateRankingSetting } from "./ranking-settings.js"
+import { listSensitiveAudit } from "./sensitive-audit.js"
 import { adminProcedure, router } from "../trpc/trpc.js"
 
 /** Ops console procedures. Every one is behind `adminProcedure` (the `user_modes` admin row). */
@@ -56,6 +59,11 @@ export const adminRouter = router({
       .input(adminBookerSearchInput)
       .output(adminBookerSearchSchema)
       .query(({ ctx, input }) => callProcedure(() => searchBookers(ctx.db, input.query))),
+  }),
+
+  sensitiveAudit: router({
+    list: adminProcedure.input(adminSensitiveAuditInput).output(adminSensitiveAuditSchema)
+      .query(({ ctx, input }) => callProcedure(() => listSensitiveAudit(ctx.db, input))),
   }),
 
   /** Deck inspector (TECH_SPEC §19): why each card ranked where it did. Sensitive replays are audited. */

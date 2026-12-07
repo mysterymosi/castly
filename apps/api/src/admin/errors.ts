@@ -1,4 +1,5 @@
 export type AdminErrorCode =
+  | "audit_cursor_not_found"
   | "booker_not_found"
   | "invalid_ranking_setting"
   | "verification_not_pending"

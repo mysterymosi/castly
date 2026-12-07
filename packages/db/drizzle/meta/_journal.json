@@ -239,6 +239,13 @@
       "when": 1796598554310,
       "tag": "0033_search_tsv_field_gaps_unaccent",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796600241617,
+      "tag": "0034_sensitive_audit_projects",
+      "breakpoints": true
     }
   ]
 }

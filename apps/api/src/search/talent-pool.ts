@@ -50,6 +50,7 @@ type StandardAttribute = {
 type TalentPoolScope = {
   bookerId: string
   roleId: string | null
+  projectId: string | null
   /** On a refill: the session whose queued talents (served or not) stage 1 must skip. */
   excludeQueuedIn?: string
   /** The booker's country (from their city); talents elsewhere are out of scope. */
@@ -128,6 +129,7 @@ export async function loadOwnedRole(db: Reader, bookerId: string, roleId: string
   if (!roleId) return null
   const [role] = await db
     .select({
+      projectId: schema.roles.projectId,
       categoryId: schema.roles.categoryId,
       brief: schema.roles.brief,
       requirements: schema.roles.requirements,
@@ -262,6 +264,7 @@ export async function resolveTalentPool(
   return {
     bookerId,
     roleId,
+    projectId: role?.projectId ?? null,
     country: booker.country,
     bookerVerified: await hasProfessionalApproval(db, bookerId),
     categorySets,
@@ -292,7 +295,7 @@ export async function auditSensitiveFilters(
   resultCount: number | (() => Promise<number>) | { atLeast: number },
   actorId?: string,
 ) {
-  const { bookerId, roleId, scoring } = scope
+  const { bookerId, roleId, projectId, scoring } = scope
   if (!roleId || !scoring.role?.briefed) return
   const sensitive = scoring.role.requirements.filter(({ tier }) => tier === "sensitive")
   if (sensitive.length === 0) return
@@ -301,7 +304,7 @@ export async function auditSensitiveFilters(
   const count = typeof resultCount === "function" ? await resultCount()
     : resultCountIsLowerBound ? resultCount.atLeast : resultCount
   await tx.insert(schema.sensitiveFilterAudit).values({
-    bookerId, roleId, attributes, resultCount: count, resultCountIsLowerBound, source, actorId,
+    bookerId, roleId, projectId, attributes, resultCount: count, resultCountIsLowerBound, source, actorId,
   })
 }
 

@@ -82,6 +82,7 @@ const interestCode = {
 } as const
 
 const adminCode = {
+  audit_cursor_not_found: "BAD_REQUEST",
   booker_not_found: "NOT_FOUND",
   invalid_ranking_setting: "BAD_REQUEST",
   verification_not_pending: "CONFLICT",

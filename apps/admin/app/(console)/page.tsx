@@ -12,6 +12,11 @@ const tools = [
     body: "Run a booker's deck without touching it, or open one of their sessions, and see why each card ranked where it did.",
   },
   {
+    href: "/sensitive-audit",
+    title: "Sensitive-filter audit",
+    body: "Review a booker's sensitive searches and see when the same preference was used across projects.",
+  },
+  {
     href: "/ranking",
     title: "Ranking settings",
     body: "The deck's scoring weights and fairness settings. Changes are live within a minute, no deploy.",
