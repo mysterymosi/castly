@@ -58,3 +58,6 @@ android/
 *.p12
 *.key
 *.mobileprovision
+
+# pnpm falls back to an in-repo store when the global one is not writable
+.pnpm-store/

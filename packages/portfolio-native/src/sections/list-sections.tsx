@@ -220,8 +220,8 @@ function SkillsSection({ config, content, cardWidth = CARD_WIDTH }: SectionRende
         {selectSkills(config, content).map((skill) => (
           <View
             key={skill.name}
-            // Grey in both schemes (surfaceMuted is each scheme's grey), highlighted or not.
-            className="h-7 justify-center rounded-pill bg-surfaceMuted px-3"
+            // An outlined tag in both schemes, highlighted or not.
+            className="h-7 justify-center rounded-pill border border-borderStrong px-3"
           >
             <Text
               numberOfLines={1}

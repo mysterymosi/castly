@@ -47,8 +47,13 @@ appId: com.okimmosi.mobile
     visible:
       id: "deck-card-2"
     timeout: 5000
-- tapOn: "Set a session goal"
-- tapOn: "Shortlist 5"
+# The goal is set in Account; the open session follows it, shown as the progress line.
+- tapOn: "Account"
+- scrollUntilVisible:
+    element: "Shortlist goal"
+    direction: DOWN
+- tapOn: "5"
+- tapOn: "Discover"
 - extendedWaitUntil:
     visible: "2 of 5 shortlisted.*"
     timeout: 5000

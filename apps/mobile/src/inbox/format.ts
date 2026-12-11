@@ -42,6 +42,9 @@ export function sameDay(a: string, b: string) {
 
 export const shortDate = (iso: string) => dayMonth.format(new Date(iso))
 
+/** "4 Dec 2026" */
+export const longDate = (iso: string) => dayMonthYear.format(new Date(iso))
+
 /** An interest's deadline: "Respond today" on its last day, else "Respond by 3 Dec". */
 export function respondBy(iso: string) {
   return daysAgo(new Date(iso)) >= 0 ? "Respond today" : `Respond by ${shortDate(iso)}`

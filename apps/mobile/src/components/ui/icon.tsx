@@ -1,75 +1,131 @@
-import { SymbolView, type SymbolViewProps } from "expo-symbols"
 import type { ColorRole } from "@workspace/ui-tokens"
+import type { Icon as PhosphorIcon, IconWeight } from "phosphor-react-native"
+// One file per icon: the package's index pulls in all ~1,500 icons, and Metro doesn't tree-shake.
+import { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwise"
+import { ArrowRightIcon } from "phosphor-react-native/src/icons/ArrowRight"
+import { ArrowUpIcon } from "phosphor-react-native/src/icons/ArrowUp"
+import { ArrowUUpLeftIcon } from "phosphor-react-native/src/icons/ArrowUUpLeft"
+import { BookmarkSimpleIcon } from "phosphor-react-native/src/icons/BookmarkSimple"
+import { BriefcaseIcon } from "phosphor-react-native/src/icons/Briefcase"
+import { CalendarBlankIcon } from "phosphor-react-native/src/icons/CalendarBlank"
+import { CardsIcon } from "phosphor-react-native/src/icons/Cards"
+import { CaretDownIcon } from "phosphor-react-native/src/icons/CaretDown"
+import { CaretLeftIcon } from "phosphor-react-native/src/icons/CaretLeft"
+import { CaretRightIcon } from "phosphor-react-native/src/icons/CaretRight"
+import { CaretUpIcon } from "phosphor-react-native/src/icons/CaretUp"
+import { ChatCircleIcon } from "phosphor-react-native/src/icons/ChatCircle"
+import { ChatsCircleIcon } from "phosphor-react-native/src/icons/ChatsCircle"
+import { CheckIcon } from "phosphor-react-native/src/icons/Check"
+import { ClockIcon } from "phosphor-react-native/src/icons/Clock"
+import { CodeIcon } from "phosphor-react-native/src/icons/Code"
+import { CurrencyNgnIcon } from "phosphor-react-native/src/icons/CurrencyNgn"
+import { EnvelopeSimpleIcon } from "phosphor-react-native/src/icons/EnvelopeSimple"
+import { ExportIcon } from "phosphor-react-native/src/icons/Export"
+import { EyeIcon } from "phosphor-react-native/src/icons/Eye"
+import { EyeSlashIcon } from "phosphor-react-native/src/icons/EyeSlash"
+import { FileTextIcon } from "phosphor-react-native/src/icons/FileText"
+import { FilmSlateIcon } from "phosphor-react-native/src/icons/FilmSlate"
+import { FilmStripIcon } from "phosphor-react-native/src/icons/FilmStrip"
+import { FlagIcon } from "phosphor-react-native/src/icons/Flag"
+import { GlobeIcon } from "phosphor-react-native/src/icons/Globe"
+import { ImagesIcon } from "phosphor-react-native/src/icons/Images"
+import { LeafIcon } from "phosphor-react-native/src/icons/Leaf"
+import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets"
+import { LockSimpleIcon } from "phosphor-react-native/src/icons/LockSimple"
+import { MapPinIcon } from "phosphor-react-native/src/icons/MapPin"
+import { PlayIcon } from "phosphor-react-native/src/icons/Play"
+import { PlusIcon } from "phosphor-react-native/src/icons/Plus"
+import { SealCheckIcon } from "phosphor-react-native/src/icons/SealCheck"
+import { SignOutIcon } from "phosphor-react-native/src/icons/SignOut"
+import { SlidersHorizontalIcon } from "phosphor-react-native/src/icons/SlidersHorizontal"
+import { SparkleIcon } from "phosphor-react-native/src/icons/Sparkle"
+import { SquaresFourIcon } from "phosphor-react-native/src/icons/SquaresFour"
+import { StackIcon } from "phosphor-react-native/src/icons/Stack"
+import { StarIcon } from "phosphor-react-native/src/icons/Star"
+import { TextAlignLeftIcon } from "phosphor-react-native/src/icons/TextAlignLeft"
+import { UserCircleIcon } from "phosphor-react-native/src/icons/UserCircle"
+import { VideoCameraIcon } from "phosphor-react-native/src/icons/VideoCamera"
+import { WarningIcon } from "phosphor-react-native/src/icons/Warning"
+import { XIcon } from "phosphor-react-native/src/icons/X"
+import { View } from "react-native"
 
 import { useTokens } from "@/hooks/use-tokens"
 
-/** One icon family app-wide: SF Symbols on iOS, Material Symbols on Android and web. */
+/**
+ * One icon family on every platform: Phosphor (MIT), Regular weight, as on the canvas. The names
+ * are the app's own, so a glyph can change here without touching a screen.
+ */
 const icons = {
-  "chevron-left": { ios: "chevron.left", android: "chevron_left", web: "chevron_left" },
-  "chevron-right": { ios: "chevron.right", android: "chevron_right", web: "chevron_right" },
-  "chevron-up": { ios: "chevron.up", android: "keyboard_arrow_up", web: "keyboard_arrow_up" },
-  "chevron-down": { ios: "chevron.down", android: "keyboard_arrow_down", web: "keyboard_arrow_down" },
-  "arrow-right": { ios: "arrow.right", android: "arrow_forward", web: "arrow_forward" },
-  close: { ios: "xmark", android: "close", web: "close" },
-  check: { ios: "checkmark", android: "check", web: "check" },
-  plus: { ios: "plus", android: "add", web: "add" },
-  eye: { ios: "eye", android: "visibility", web: "visibility" },
-  "eye-off": { ios: "eye.slash", android: "visibility_off", web: "visibility_off" },
-  person: { ios: "person.crop.circle", android: "account_circle", web: "account_circle" },
-  studio: { ios: "square.grid.2x2", android: "dashboard", web: "dashboard" },
-  video: { ios: "video", android: "videocam", web: "videocam" },
-  photo: { ios: "photo.on.rectangle", android: "photo_library", web: "photo_library" },
-  location: { ios: "mappin.and.ellipse", android: "location_on", web: "location_on" },
-  filters: { ios: "line.3.horizontal.decrease", android: "filter_list", web: "filter_list" },
-  sparkle: { ios: "sparkles", android: "auto_awesome", web: "auto_awesome" },
-  layers: { ios: "square.stack.3d.up", android: "layers", web: "layers" },
-  card: { ios: "rectangle.portrait.on.rectangle.portrait", android: "style", web: "style" },
-  lock: { ios: "lock", android: "lock", web: "lock" },
-  mail: { ios: "envelope", android: "mail", web: "mail" },
-  chat: { ios: "bubble.left.and.bubble.right", android: "forum", web: "forum" },
-  send: { ios: "arrow.up", android: "arrow_upward", web: "arrow_upward" },
-  star: { ios: "star", android: "star", web: "star" },
-  bookmark: { ios: "bookmark", android: "bookmark", web: "bookmark" },
-  share: { ios: "square.and.arrow.up", android: "share", web: "share" },
-  briefcase: { ios: "briefcase", android: "work", web: "work" },
-  brief: { ios: "doc.text", android: "description", web: "description" },
-  warning: { ios: "exclamationmark.triangle", android: "warning", web: "warning" },
-  refresh: { ios: "arrow.clockwise", android: "refresh", web: "refresh" },
-  logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout", web: "logout" },
-  verified: { ios: "checkmark.seal", android: "verified", web: "verified" },
-  code: { ios: "chevron.left.forwardslash.chevron.right", android: "code", web: "code" },
-  text: { ios: "text.alignleft", android: "notes", web: "notes" },
-  globe: { ios: "globe", android: "language", web: "language" },
-  calendar: { ios: "calendar", android: "calendar_month", web: "calendar_month" },
-  money: { ios: "banknote", android: "payments", web: "payments" },
-  list: { ios: "list.bullet", android: "list", web: "list" },
-  film: { ios: "film", android: "movie", web: "movie" },
-  play: { ios: "play.fill", android: "play_arrow", web: "play_arrow" },
-  "data-saver": { ios: "leaf", android: "data_saver_on", web: "data_saver_on" },
-  undo: { ios: "arrow.uturn.backward", android: "undo", web: "undo" },
-  flag: { ios: "flag", android: "flag", web: "flag" },
-  settings: { ios: "slider.horizontal.3", android: "tune", web: "tune" },
-} as const satisfies Record<string, SymbolViewProps["name"]>
+  "chevron-left": CaretLeftIcon,
+  "chevron-right": CaretRightIcon,
+  "chevron-up": CaretUpIcon,
+  "chevron-down": CaretDownIcon,
+  "arrow-right": ArrowRightIcon,
+  close: XIcon,
+  check: CheckIcon,
+  plus: PlusIcon,
+  eye: EyeIcon,
+  "eye-off": EyeSlashIcon,
+  person: UserCircleIcon,
+  studio: SquaresFourIcon,
+  video: VideoCameraIcon,
+  photo: ImagesIcon,
+  location: MapPinIcon,
+  filters: SlidersHorizontalIcon,
+  sparkle: SparkleIcon,
+  layers: StackIcon,
+  card: CardsIcon,
+  lock: LockSimpleIcon,
+  clock: ClockIcon,
+  mail: EnvelopeSimpleIcon,
+  chat: ChatsCircleIcon,
+  message: ChatCircleIcon,
+  send: ArrowUpIcon,
+  star: StarIcon,
+  bookmark: BookmarkSimpleIcon,
+  share: ExportIcon,
+  briefcase: BriefcaseIcon,
+  brief: FileTextIcon,
+  warning: WarningIcon,
+  refresh: ArrowClockwiseIcon,
+  logout: SignOutIcon,
+  verified: SealCheckIcon,
+  code: CodeIcon,
+  text: TextAlignLeftIcon,
+  globe: GlobeIcon,
+  calendar: CalendarBlankIcon,
+  money: CurrencyNgnIcon,
+  list: ListBulletsIcon,
+  film: FilmStripIcon,
+  clapperboard: FilmSlateIcon,
+  play: PlayIcon,
+  "data-saver": LeafIcon,
+  undo: ArrowUUpLeftIcon,
+  flag: FlagIcon,
+  settings: SlidersHorizontalIcon,
+} as const satisfies Record<string, PhosphorIcon>
 
 export type IconName = keyof typeof icons
+
+/** Glyphs that read as solid shapes, as their SF Symbol (`.fill`) did. */
+const solid: Partial<Record<IconName, IconWeight>> = { play: "fill" }
 
 type IconProps = {
   name: IconName
   size?: number
   tone?: ColorRole
   color?: string
+  /** Regular unless the glyph is solid by design; `bold` for small sizes, `fill` for selected states. */
+  weight?: IconWeight
 }
 
-export function Icon({ name, size = 22, tone = "text", color }: IconProps) {
+export function Icon({ name, size = 22, tone = "text", color, weight }: IconProps) {
   const { color: tokens } = useTokens()
+  const Glyph = icons[name]
   return (
-    <SymbolView
-      name={icons[name]}
-      size={size}
-      tintColor={color ?? tokens[tone]}
-      weight="semibold"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    />
+    // Decorative: the control around it carries the label.
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+      <Glyph size={size} color={color ?? tokens[tone]} weight={weight ?? solid[name] ?? "regular"} />
+    </View>
   )
 }

@@ -12,7 +12,8 @@ function keyboardOverlap(event: KeyboardEvent) {
   return covered
 }
 
-function useKeyboardInset() {
+/** Height the keyboard covers, for shells that dock their own composer. */
+export function useKeyboardInset() {
   const [inset, setInset] = useState(0)
 
   useEffect(() => {
@@ -56,6 +57,8 @@ type ScreenProps = {
   contentClassName?: string
   /** Extra bottom inset for content that sits above a tab bar. */
   bottomInset?: number
+  /** Hairline above the docked footer, for flows whose content scrolls under it. */
+  footerDivider?: boolean
 }
 
 /** Page shell: themed background, safe areas, optional scroll, keyboard avoidance and a docked footer. */
@@ -68,6 +71,7 @@ export function Screen({
   className,
   contentClassName,
   bottomInset = 0,
+  footerDivider = false,
 }: ScreenProps) {
   const insets = useSafeAreaInsets()
   const keyboard = useKeyboardInset()
@@ -100,7 +104,10 @@ export function Screen({
         {header}
         {body}
         {footer ? (
-          <View className="bg-bg px-5 pt-3" style={{ paddingBottom: footerBottom }}>
+          <View
+            className={cn("bg-bg px-5 pt-3", footerDivider && "border-t border-border")}
+            style={{ paddingBottom: footerBottom }}
+          >
             {footer}
           </View>
         ) : null}

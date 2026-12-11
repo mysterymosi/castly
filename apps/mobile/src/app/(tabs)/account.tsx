@@ -12,6 +12,7 @@ import { PressableScale } from "@/components/ui/pressable-scale"
 import { Screen } from "@/components/ui/screen"
 import { InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
+import { DeckSettings } from "@/deck/deck-settings"
 import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
 import { haptics } from "@/lib/haptics"
@@ -158,6 +159,8 @@ export default function AccountScreen() {
           </>
         ) : null}
       </View>
+
+      {activeMode === "booker" && me.modes.includes("booker") ? <DeckSettings /> : null}
 
       <View className="gap-3">
         <Text variant="caption" tone="muted">

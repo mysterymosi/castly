@@ -35,7 +35,7 @@ export function DataSaverSetting() {
           haptics.selection()
           setDataSaver(next)
         }}
-        trackColor={{ true: color.interested, false: color.surfaceMuted }}
+        trackColor={{ true: color.positive, false: color.surfaceMuted }}
         ios_backgroundColor={color.surfaceMuted}
       />
     </View>

@@ -7,23 +7,22 @@ import {
   type TalentFilters,
 } from "@workspace/schema"
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
+import { setStatusBarStyle } from "expo-status-bar"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Alert, Share, StyleSheet, useWindowDimensions, View } from "react-native"
+import { Alert, Share, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
-import { SafeAreaView } from "react-native-screens/experimental"
 
 import { errorMessage, useSession } from "@/auth/session-provider"
 import { EnableBooker, FinishBookerProfile } from "@/booker/booker-gate"
+import { Logo } from "@/components/brand/logo"
 import { Button } from "@/components/ui/button"
 import { VerificationSheet } from "@/booker/verification-sheet"
-import { IconButton } from "@/components/ui/icon-button"
-import { ProgressBar } from "@/components/ui/progress-bar"
 import { Screen } from "@/components/ui/screen"
 import { ErrorState, LoadingState } from "@/components/ui/states"
-import { Text } from "@/components/ui/text"
 import { DataSaverOffer } from "@/deck/data-saver-controls"
 import { cardId } from "@/deck/deck-card"
-import { DeckSettingsSheet } from "@/deck/deck-settings-sheet"
+import { DeckProgress, FiltersButton, RoleChip, UndoButton } from "@/deck/deck-controls"
+import { useDeckGoal } from "@/deck/deck-goal"
 import { FilterPanel } from "@/deck/filter-panel"
 import {
   SwipeDeck,
@@ -31,9 +30,10 @@ import {
   type SwipeDeckHandle,
 } from "@/deck/swipe-deck"
 import { useDeckSession } from "@/deck/use-deck-session"
+import { useScheme } from "@/hooks/use-tokens"
 import { haptics } from "@/lib/haptics"
 import { markDeckOpened } from "@/lib/measure"
-import { setDataSaver, useDataSaver } from "@/media/data-saver"
+import { DarkScope } from "@/theme/dark-scope"
 import { trpcQuery } from "@/trpc/query-client"
 
 const SITE_URL = (
@@ -42,9 +42,6 @@ const SITE_URL = (
 
 const NO_FILTERS: TalentFilters = {}
 
-/** Space around the card: from the screen edges, and above the tab bar. */
-const CARD_GUTTER = 8
-
 /**
  * The booker deck (M5): a ranked session from `deck.start`, served a page at a time by
  * `deck.next`. Opened from a role (`?roleId=&roleName=`), it casts for that role: right-swipes
@@ -52,7 +49,7 @@ const CARD_GUTTER = 8
  */
 export default function DiscoverScreen() {
   const { me } = useSession()
-  const params = useLocalSearchParams<{ roleId?: string; roleName?: string }>()
+  const params = useLocalSearchParams<{ roleId?: string; roleName?: string; projectName?: string }>()
   const roleId = params.roleId || null
   useEffect(() => markDeckOpened(), [])
   const isBooker = !!me?.modes.includes("booker")
@@ -84,22 +81,18 @@ export default function DiscoverScreen() {
   // still the latest, so a rollback never replays cards decided after it.
   const lastDecided = useRef<string | null>(null)
   const [verificationOpen, setVerificationOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [screenHeight, setScreenHeight] = useState(0)
-  // The safe frame inside the screen; its bottom gap is the tab bar and home indicator. Kept raw
-  // and resolved on render: the two layouts arrive in either order.
-  const [frame, setFrame] = useState<{ y: number; height: number } | null>(null)
-  const safe =
-    frame && screenHeight > 0
-      ? { top: frame.y, bottom: screenHeight - frame.y - frame.height }
-      : null
-  // The measured frame's bottom includes the tab bar; its top can come back 0, so the status bar
-  // height comes from the safe-area context.
   const insets = useSafeAreaInsets()
-  const { width } = useWindowDimensions()
-  const compactHeader = width < 380
-  const headerButtonSize = compactHeader ? 42 : 48
-  const dataSaver = useDataSaver()
+  // The card on top, for the progress line: where it sits in the queue.
+  const [top, setTop] = useState<DeckQueuedCard | null>(null)
+  const onTopChange = useCallback((card: DeckCard | null) => {
+    setTop(card as DeckQueuedCard | null)
+  }, [])
+  // The deck is projected on dark in both schemes: light status bar while it's on screen.
+  const appScheme = useScheme()
+  useFocusEffect(useCallback(() => {
+    setStatusBarStyle("light", true)
+    return () => setStatusBarStyle(appScheme === "dark" ? "light" : "dark", true)
+  }, [appScheme]))
 
   const { swipe } = deck
   const interestPending = interestsInFlight > 0
@@ -183,14 +176,16 @@ export default function DiscoverScreen() {
     }
   }
 
-  function setGoal(count: number | null) {
-    deck.setGoal(count).catch((error: unknown) => {
-      Alert.alert(
-        "Couldn't set the goal",
-        errorMessage(error, "Try again in a moment.")
-      )
+  // The goal is set in Account. A session opens with it; one already open follows a change.
+  const goalPreference = useDeckGoal()
+  const sessionGoal = deck.goal?.target
+  const { setGoal } = deck
+  useEffect(() => {
+    if (sessionGoal === undefined || sessionGoal === goalPreference) return
+    setGoal(goalPreference).catch(() => {
+      // The line keeps the session's own goal; the next session opens with the new one.
     })
-  }
+  }, [sessionGoal, goalPreference, setGoal])
 
   if (!isBooker) {
     return (
@@ -231,152 +226,77 @@ export default function DiscoverScreen() {
   if (!deck.cards || !deck.goal) return <LoadingState label="Loading talent" />
   const goal = deck.goal
 
-  // Header on top, the card below it as a rounded panel inset from the edges and clear of the tab
-  // bar (Bumble's layout). Native tabs only inset the first ScrollView on iOS, so a SafeAreaView
-  // (whose bottom edge includes the tab bar) is measured for the bottom inset instead.
+  const filterCount = Object.keys(filters).length
+  // Shortlisted against the goal when there is one; otherwise cards seen against the queue.
+  const progress =
+    goal.target !== null
+      ? { value: goal.shortlisted, max: goal.target, label: `${goal.shortlisted} of ${goal.target} shortlisted` }
+      : top && deck.queued
+        ? { value: top.position + 1, max: deck.queued, label: `Card ${top.position + 1} of ${deck.queued}` }
+        : null
+  const roleTitle = roleId
+    ? [params.roleName || "a role", params.projectName].filter(Boolean).join(" · ")
+    : null
+
+  // The logo with undo and filters, the progress line, the role when casting for one; then the
+  // card, which carries the decision buttons at the end of its portfolio. It all sits in a
+  // `DarkScope`, the projection room; the sheets stay outside it, in the app's own scheme.
   return (
-    <View
-      className="bg-bg flex-1"
-      onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
-    >
-      {/* `style`, not className: NativeWind does not style this third-party view. */}
-      <SafeAreaView
-        edges={{ top: true, bottom: true }}
-        style={StyleSheet.absoluteFill}
-        pointerEvents="none"
-      >
-        <View
-          style={{ flex: 1 }}
-          onLayout={(event) => {
-            const { y, height } = event.nativeEvent.layout
-            setFrame((f) =>
-              f && f.y === y && f.height === height ? f : { y, height }
-            )
-          }}
-        />
-      </SafeAreaView>
+    <View className="flex-1">
+    {/* Inside native tabs the bottom inset includes the tab bar, which floats over the screen on
+        iOS 26: the card stops above it. */}
+    <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <View
         // Above the deck's cards, which carry their own zIndex, so a card swiped up passes under it.
-        style={{ zIndex: 10, paddingTop: Math.max(safe?.top ?? 0, insets.top) }}
+        style={{ zIndex: 10, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}
         className="bg-bg"
       >
-        <View className="flex-row items-center gap-2 px-3 pt-2 pb-3">
-          <View className="flex-1">
-            <Text variant={compactHeader ? "title" : "display-sm"} numberOfLines={1}>
-              Discover
-            </Text>
-            {roleId ? (
-              <Text variant="footnote" tone="muted" numberOfLines={1}>
-                Casting for {params.roleName || "a role"}
-              </Text>
-            ) : null}
-          </View>
-          <IconButton
-            icon="undo"
-            shape="squircle"
-            variant="raised"
-            size={headerButtonSize}
-            accessibilityLabel={
-              deck.undosLeft === null
-                ? "Undo last swipe"
-                : `Undo last swipe, ${deck.undosLeft} left this session`
-            }
-            disabled={!deck.canUndo || undoing || interestPending}
-            onPress={() => void undo()}
-          />
-          <IconButton
-            icon="filters"
-            shape="squircle"
-            variant={Object.keys(filters).length ? "accent" : "raised"}
-            size={headerButtonSize}
-            accessibilityLabel="Filters"
-            disabled={undoing || interestPending}
-            onPress={() => setFiltersOpen(true)}
-          />
-          {/* PRD §7.1.3: data saver is one tap from the deck, never only in settings. */}
-          <IconButton
-            icon="data-saver"
-            shape="squircle"
-            variant={dataSaver ? "accent" : "raised"}
-            size={headerButtonSize}
-            testID="deck-data-saver"
-            accessibilityRole="switch"
-            accessibilityState={{ checked: dataSaver }}
-            accessibilityLabel="Data saver"
-            accessibilityHint={
-              dataSaver
-                ? "Videos play only when you tap them"
-                : "Stops videos loading on their own"
-            }
-            onPress={() => setDataSaver(!dataSaver)}
-          />
-          <IconButton
-            icon="settings"
-            shape="squircle"
-            variant="raised"
-            size={headerButtonSize}
-            accessibilityLabel="Deck settings"
-            onPress={() => setSettingsOpen(true)}
-          />
-        </View>
-        {goal.target !== null ? (
-          <View className="flex-row items-center gap-3 px-5 pb-3">
-            <ProgressBar
-              value={goal.shortlisted / goal.target}
-              label={`${goal.shortlisted} of ${goal.target} shortlisted`}
-              className="flex-1"
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Logo variant="lockup" size={24} />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <UndoButton
+              undosLeft={deck.undosLeft}
+              disabled={!deck.canUndo || undoing || interestPending}
+              onPress={() => void undo()}
             />
-            <Text
-              variant="footnote"
-              tone={goal.shortlisted >= goal.target ? "interested" : "muted"}
-            >
-              {goal.shortlisted}/{goal.target}
-            </Text>
+            <FiltersButton
+              count={filterCount}
+              disabled={undoing || interestPending}
+              onPress={() => setFiltersOpen(true)}
+            />
           </View>
-        ) : null}
-        <DataSaverOffer />
-      </View>
-      <View
-        className="flex-1"
-        style={{
-          marginHorizontal: CARD_GUTTER,
-          // The safe-area inset already reaches over the floating tab bar.
-          marginBottom: Math.min(safe?.bottom ?? 0, insets.bottom) + CARD_GUTTER,
-        }}
-      >
-        {safe ? (
-          <SwipeDeck
-            key={deck.sessionId}
-            ref={deckRef}
-            cards={deck.cards}
-            exhausted={deck.exhausted}
-            loadMoreError={
-              deck.loadMoreError
-                ? errorMessage(deck.loadMoreError, "Could not load more talent")
-                : null
-            }
-            onNearEnd={deck.loadMore}
-            onDecision={onDecision}
-            interestAllowed={interestAllowed}
-            onInterestBlocked={promptVerification}
-            onShare={onShare}
-            onRestart={deck.restart}
-            // The card sits clear of the header and the tab bar: nothing is laid over it.
-            insets={{ top: 0, bottom: 0 }}
+        </View>
+        {progress ? <DeckProgress {...progress} /> : <View style={{ height: 3 }} />}
+        {roleTitle ? (
+          <RoleChip
+            title={roleTitle}
+            onClear={() => router.setParams({ roleId: "", roleName: "", projectName: "" })}
           />
         ) : null}
       </View>
-      <DeckSettingsSheet
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        goal={goal}
-        onGoalChange={setGoal}
-        roleName={roleId ? (params.roleName ?? "") : null}
-        onClearRole={() => {
-          setSettingsOpen(false)
-          router.setParams({ roleId: "", roleName: "" })
-        }}
-      />
+      <DataSaverOffer />
+      <View style={{ flex: 1, marginHorizontal: 20, marginBottom: 12 }}>
+        <SwipeDeck
+          key={deck.sessionId}
+          ref={deckRef}
+          cards={deck.cards}
+          exhausted={deck.exhausted}
+          loadMoreError={
+            deck.loadMoreError
+              ? errorMessage(deck.loadMoreError, "Could not load more talent")
+              : null
+          }
+          onNearEnd={deck.loadMore}
+          onDecision={onDecision}
+          interestAllowed={interestAllowed}
+          onInterestBlocked={promptVerification}
+          onShare={onShare}
+          onTopChange={onTopChange}
+          onRestart={deck.restart}
+          insets={{ top: 0, bottom: 0 }}
+        />
+      </View>
+    </DarkScope>
       <VerificationSheet
         open={verificationOpen}
         onClose={() => setVerificationOpen(false)}

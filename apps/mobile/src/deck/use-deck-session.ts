@@ -12,15 +12,21 @@ import {
 } from "@workspace/schema"
 import { useCallback, useMemo, useRef, useState } from "react"
 
+import { deckGoal } from "@/deck/deck-goal"
 import { trpc } from "@/trpc/client"
 import { queryClient, trpcQuery } from "@/trpc/query-client"
 
 /** Cards per `deck.next` page. Small pages keep each payload light (TECH_SPEC §10.2). */
 export const DECK_PAGE_SIZE = 10
 
-/** Opens a session (for a role, when given) and serves its first page. */
+/**
+ * Opens a session (for a role, when given) with the booker's shortlist goal from Account, and
+ * serves its first page.
+ */
 async function openSession(roleId: string | null, filters: TalentFilters) {
-  const session = deckSessionSchema.parse(await trpc.deck.start.mutate({ roleId, filters }))
+  const session = deckSessionSchema.parse(
+    await trpc.deck.start.mutate({ roleId, filters, goalCount: deckGoal() }),
+  )
   const page = deckPageSchema.parse(
     await trpc.deck.next.mutate({ sessionId: session.sessionId, limit: DECK_PAGE_SIZE }),
   )
@@ -160,6 +166,8 @@ export function useDeckSession(enabled: boolean, roleId: string | null, filters:
   return {
     sessionId,
     cards,
+    /** How many cards the session's queue holds, for the deck's "7 / 42". */
+    queued: opening.data?.session.queued ?? null,
     exhausted,
     goal,
     /** Whether there's a swipe this session to take back, within the undo limit. */

@@ -9,15 +9,22 @@ import { queryClient } from "@/trpc/query-client"
 
 type SessionStatus = "loading" | "signedOut" | "signedIn"
 
-/** Email captured before the code step. New accounts also include a date of birth. */
-export type SignInDraft = { email: string; dateOfBirth?: string }
+/** A side of Castly a person can sign up for (`me.modes`, less admin, which is granted). */
+export type AccountMode = Exclude<Me["modes"][number], "admin">
+
+/**
+ * Email captured before the code step. New accounts also include a date of birth, and the side
+ * chosen on Welcome ("I'm talent" / "I'm booking"), turned on as the session starts.
+ */
+export type SignInDraft = { email: string; dateOfBirth?: string; intent?: AccountMode }
 
 type SessionValue = {
   status: SessionStatus
   me: Me | null
   draft: SignInDraft
   setDraft: (draft: SignInDraft) => void
-  signIn: (session: Session) => Promise<void>
+  /** `intent`: the mode to turn on before the app opens, so it opens on that side. */
+  signIn: (session: Session, intent?: AccountMode) => Promise<void>
   signOut: () => Promise<void>
   refreshMe: () => Promise<void>
 }
@@ -45,8 +52,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const signIn = useCallback(async (session: Session) => {
+  const signIn = useCallback(async (session: Session, intent?: AccountMode) => {
     await saveSession(session)
+    // Best effort: if it fails, that side's own screen still offers to turn the mode on.
+    if (intent) await authApi.enableMode(intent).catch(() => {})
     setMe(await authApi.me())
     setStatus("signedIn")
   }, [])

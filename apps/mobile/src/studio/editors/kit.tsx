@@ -155,7 +155,7 @@ export function ToggleRow({
           haptics.selection()
           onChange(next)
         }}
-        trackColor={{ true: color.interested, false: color.surfaceMuted }}
+        trackColor={{ true: color.positive, false: color.surfaceMuted }}
         ios_backgroundColor={color.surfaceMuted}
       />
     </View>

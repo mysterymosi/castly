@@ -18,10 +18,10 @@ import { errorMessage } from "@/auth/session-provider"
 import { AnimatedView } from "@/components/ui/animated"
 import { Chip } from "@/components/ui/chip"
 import { NextBar } from "@/components/ui/next-bar"
-import { ProgressBar } from "@/components/ui/progress-bar"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
+import { StepProgress } from "@/components/ui/step-progress"
 import { Text } from "@/components/ui/text"
 import { TextField } from "@/components/ui/text-field"
 import { haptics } from "@/lib/haptics"
@@ -134,22 +134,13 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
     <Screen
       scroll
       header={
-        <View className="gap-2 pb-2">
+        <View className="gap-1 pb-2">
           <ScreenHeader
             onBack={back}
             backIcon={stepIndex === 0 ? "close" : "chevron-left"}
             backLabel={stepIndex === 0 ? "Close booker setup" : "Previous step"}
-            right={
-              <Text variant="footnote" tone="muted">
-                {stepIndex + 1}/{steps.length}
-              </Text>
-            }
           />
-          <ProgressBar
-            value={(stepIndex + 1) / steps.length}
-            label={`Booker setup step ${stepIndex + 1} of ${steps.length}`}
-            className="mx-5"
-          />
+          <StepProgress step={stepIndex + 1} total={steps.length} flow="Booker profile" className="mx-5" />
         </View>
       }
       footer={
@@ -161,23 +152,26 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
             loading={pending}
             label={last ? (editing ? "Save changes" : "Finish setup") : "Continue"}
             note={
-              step === "company"
-                ? "Optional"
-                : step === "projects" && types.length > 0
-                  ? `${types.length} selected`
-                  : undefined
+              step === "vertical"
+                ? "Takes about a minute."
+                : step === "company"
+                  ? "Optional"
+                  : step === "projects" && types.length > 0
+                    ? `${types.length} selected`
+                    : undefined
             }
-            noteIcon={step === "company" ? "briefcase" : "check"}
+            noteIcon={step === "vertical" ? "clock" : step === "company" ? "briefcase" : "check"}
           />
         </View>
       }
       contentClassName="pt-4"
+      footerDivider
     >
       <AnimatedView
         key={step}
         entering={FadeInRight.duration(220)}
         exiting={FadeOutLeft.duration(160)}
-        className="gap-6"
+        className="gap-7"
       >
         {step === "vertical" ? (
           <>
@@ -188,6 +182,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
             <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
               {bookerVerticals.map((value) => (
                 <Chip
+                  size="lg"
                   key={value}
                   label={bookerVerticalLabels[value]}
                   selected={vertical === value}
@@ -227,6 +222,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
             <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
               {state.cities.map((c) => (
                 <Chip
+                  size="lg"
                   key={c.id}
                   label={c.name}
                   icon="location"
@@ -249,6 +245,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
             <View className="flex-row flex-wrap gap-2">
               {projectTypes.map((type) => (
                 <Chip
+                  size="lg"
                   key={type}
                   label={projectTypeLabels[type]}
                   selected={types.includes(type)}

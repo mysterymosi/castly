@@ -5,9 +5,9 @@ import { cn } from "@/lib/cn"
 
 /** Tinted backgrounds with the text tone that reads on each; picked by name so a person keeps theirs. */
 const tints = [
-  { bg: "bg-accent/20", tone: "accent" },
-  { bg: "bg-interested/20", tone: "interested" },
-  { bg: "bg-pass/15", tone: "pass" },
+  { bg: "bg-accent/20", tone: "default" },
+  { bg: "bg-positive/15", tone: "default" },
+  { bg: "bg-inverse", tone: "onInverse" },
   { bg: "bg-surfaceMuted", tone: "default" },
 ] as const satisfies readonly { bg: string; tone: TextTone }[]
 
@@ -39,7 +39,7 @@ export function Avatar({ name, size = 52, present = false }: { name: string; siz
       </View>
       {present ? (
         <View
-          className="absolute rounded-pill border-2 border-bg bg-interested"
+          className="absolute rounded-pill border-2 border-bg bg-positive"
           style={{ width: dot, height: dot, right: 0, bottom: 0 }}
         />
       ) : null}

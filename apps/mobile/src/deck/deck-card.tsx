@@ -1,4 +1,4 @@
-import { fontFamily, shadow } from "@workspace/ui-tokens"
+import { fontFamily, palette, shadow } from "@workspace/ui-tokens"
 import {
   FlashList,
   type FlashListRef,
@@ -33,7 +33,7 @@ import {
   useState,
   type Ref,
 } from "react"
-import { Pressable, ScrollView, View, type ScrollViewProps } from "react-native"
+import { Text as RNText, ScrollView, View, type ScrollViewProps } from "react-native"
 import { GestureDetector, type Gesture } from "react-native-gesture-handler"
 import type { SharedValue } from "react-native-reanimated"
 
@@ -45,31 +45,31 @@ import { ImageViewer, type ImageViewerState } from "@/deck/image-viewer"
 import { useFrameMeter } from "@/lib/frame-meter"
 import { useDataSaver } from "@/media/data-saver"
 import { portfolioMediaComponents } from "@/studio/portfolio-media"
+import { displayLine } from "@/theme/display-line"
 import { DarkScope } from "@/theme/dark-scope"
-import { GlassPane } from "@/components/ui/glass"
 
 type NativeGesture = ReturnType<typeof Gesture.Native>
 
 type Item =
   | { kind: "lead"; key: string }
-  | { kind: "reason"; key: string; text: string }
   | { kind: "section"; key: string; section: PortfolioSection }
   | { kind: "photo"; key: string; mediaId: string; index: number }
   | { kind: "depth"; key: string }
   | { kind: "end"; key: string }
 
 const SECTION_INSET = 12
-/** Inset of the caption from the photo's edges. */
-const OVERLAY_INSET = 20
 /** Longest the deck waits for a card's photo before revealing it anyway (slow network, failed load). */
 const REVEAL_TIMEOUT_MS = 600
 /** A showreel plays only while at least half of its section is on screen (TECH_SPEC §10.2). */
 const VIDEO_VIEWABILITY = { itemVisiblePercentThreshold: 50 }
 
-/** Dark scrim behind text laid over a photo; a CSS gradient, so no native gradient module. */
-const photoScrim = {
+/**
+ * The caption's scrim, as designed: Projector from clear to 92% over the first 55% of the block.
+ * A CSS gradient, so no native gradient module.
+ */
+const captionScrim = {
   experimental_backgroundImage:
-    "linear-gradient(to bottom, rgba(14, 15, 19, 0) 0%, rgba(14, 15, 19, 0.6) 35%, rgba(14, 15, 19, 0.96) 80%)",
+    "linear-gradient(180deg, rgba(13, 13, 15, 0) 0%, rgba(13, 13, 15, 0.92) 55%)",
 } as const
 
 /**
@@ -94,21 +94,12 @@ export function mediaUri(card: DeckCardData, id: string) {
 }
 
 /**
- * Name, category, place, age range, signature credit and the highlight facts, laid over the
- * photo's lower third (in a `DarkScope`, so the text stays light) — the now-playing title block.
- * Share sits at its right, where a player puts "add". Why the card is here has its own card below
- * the photo (`ReasonCard`).
+ * The caption over the photo's foot, as designed: a slate line (category · city · playing age ·
+ * credits), the name in the serif, the signature credit with its title in italic, and the
+ * highlight facts as outlined tags. Laid out on its own scrim (`captionScrim`) in a `DarkScope`,
+ * so the text stays light in both schemes.
  */
-function PhotoCaption({
-  card,
-  onShare,
-  glass,
-}: {
-  card: DeckCardData
-  onShare?: () => void
-  /** Liquid Glass chips and share button; off for the cards behind the top one (GPU cost). */
-  glass: boolean
-}) {
+function PhotoCaption({ card }: { card: DeckCardData }) {
   const { profile } = card.talent
   const { decision } = card
   const age = decision.ageRange
@@ -116,102 +107,72 @@ function PhotoCaption({
     age && (age.min !== null || age.max !== null)
       ? `Plays ${[age.min, age.max].filter((n) => n !== null).join("–")}`
       : null
-  const meta = [decision.categoryName, profile.cityName, ageText]
+  const credits =
+    decision.creditCount > 0
+      ? `${decision.creditCount} ${decision.creditCount === 1 ? "credit" : "credits"}`
+      : null
+  const meta = [decision.categoryName, profile.cityName, ageText, credits]
     .filter(Boolean)
     .join(" · ")
   const signature = decision.signatureCredit
-  const creditLine = signature
-    ? [
-        signature.title,
-        signature.roleName,
-        signature.year ? String(signature.year) : null,
-        decision.creditCount > 1 ? `+${decision.creditCount - 1} more` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : null
-  const facts = profile.cardConfig.highlightFacts
+  const facts = profile.cardConfig.highlightFacts.filter((f) => f.trim())
 
   return (
-    <View className="gap-3" pointerEvents="box-none">
-      <View className="flex-row items-end gap-3" pointerEvents="box-none">
-        <View className="flex-1 gap-1" pointerEvents="none">
-          <Text
-            variant="display"
-           
-            numberOfLines={2}
-            maxFontSizeMultiplier={1.2}
-          >
-            {profile.displayName}
-          </Text>
-          {meta ? (
-            <Text
-              variant="body-strong"
-             
-              numberOfLines={1}
-              style={{ opacity: 0.75 }}
-            >
-              {meta}
-            </Text>
-          ) : null}
-        </View>
-        {onShare ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Share ${profile.displayName}'s portfolio`}
-            onPress={onShare}
-            hitSlop={8}
-            className="mb-1 active:opacity-70"
-          >
-            <GlassPane
-              enabled={glass}
-              interactive
-              style={glassButton}
-              // Without glass: the outlined circle it was.
-              fallbackStyle={{ borderWidth: 2, borderColor: "rgba(255, 255, 255, 0.9)" }}
-            >
-              <Icon name="share" size={18} color="#FFFFFF" />
-            </GlassPane>
-          </Pressable>
-        ) : null}
-      </View>
-      {creditLine ? (
-        <View className="gap-1.5" pointerEvents="none">
-          {creditLine ? (
-            <View
-              className="flex-row items-center gap-2"
-              style={{ opacity: 0.85 }}
-            >
-              <Icon name="film" size={15} color="#FFFFFF" />
-              <Text
-                variant="body-sm"
-               
-                numberOfLines={1}
-                className="flex-1"
-              >
-                {creditLine}
-              </Text>
-            </View>
-          ) : null}
-        </View>
+    <View style={{ gap: 8 }} pointerEvents="none">
+      {meta ? (
+        // Design: 11px caps, 1.5 tracking, Celluloid soft.
+        <Text
+          variant="caption"
+          numberOfLines={2}
+          className="tracking-[1.5px]"
+          style={{ fontSize: 11, lineHeight: 13, color: palette.celluloidSoft }}
+        >
+          {meta}
+        </Text>
+      ) : null}
+      {/* Design: 38 / 0.96, tracked -0.95. */}
+      <Text
+        variant="display"
+        numberOfLines={2}
+        maxFontSizeMultiplier={1.2}
+        className="tracking-[-0.95px]"
+        style={displayLine(38, 36.5)}
+      >
+        {profile.displayName}
+      </Text>
+      {signature ? (
+        // Design: 14px, Celluloid dim; the title in italic.
+        <RNText
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.4}
+          style={{ fontFamily: fontFamily.body, fontSize: 14, lineHeight: 17, color: palette.celluloidDim }}
+        >
+          {signature.roleName ? `${signature.roleName}, ` : ""}
+          <RNText style={{ fontFamily: fontFamily.bodyItalic }}>{signature.title}</RNText>
+          {signature.year ? ` (${signature.year})` : ""}
+        </RNText>
       ) : null}
       {facts.length > 0 ? (
         <View
-          className="flex-row flex-wrap gap-2"
-          pointerEvents="none"
+          className="flex-row flex-wrap"
+          style={{ gap: 6, paddingTop: 4 }}
           accessibilityLabel={`Highlights: ${facts.join(", ")}`}
         >
           {facts.map((fact) => (
-            <GlassPane key={fact} enabled={glass} style={glassChip}>
-              {/* A step heavier than the footnote's medium: thin text washes out on glass. */}
-              <Text
-                variant="footnote"
+            // Design: 12px medium, 5 × 10 padding, a 1px hairline pill.
+            <View
+              key={fact}
+              className="rounded-pill border border-borderStrong"
+              style={{ paddingVertical: 5, paddingHorizontal: 10 }}
+            >
+              <RNText
                 numberOfLines={1}
-                style={{ fontFamily: fontFamily.bodyBold }}
+                maxFontSizeMultiplier={1.4}
+                style={{ fontFamily: fontFamily.bodyMedium, fontSize: 12, lineHeight: 14.5, color: palette.celluloid }}
               >
                 {fact}
-              </Text>
-            </GlassPane>
+              </RNText>
+            </View>
           ))}
         </View>
       ) : null}
@@ -219,19 +180,45 @@ function PhotoCaption({
   )
 }
 
-// Plain styles: GlassView is a native view NativeWind doesn't style.
-const glassChip = {
-  borderRadius: 999,
-  paddingHorizontal: 12,
-  paddingVertical: 6,
-} as const
-const glassButton = {
-  width: 44,
-  height: 44,
-  borderRadius: 22,
-  alignItems: "center",
-  justifyContent: "center",
-} as const
+/**
+ * Why the deck served this card (`deck.next`'s `reasonText`), slated at the top of the frame
+ * like a camera's status line. The studio preview has none.
+ */
+function ReasonTag({ card }: { card: DeckCardData }) {
+  const text = (card as Partial<Pick<DeckQueuedCard, "reasonText">>).reasonText
+  if (!text) return null
+  return (
+    <View
+      pointerEvents="none"
+      style={{ position: "absolute", top: 16, left: 16, right: 16, alignItems: "center" }}
+      accessible
+      accessibilityLabel={`Why you're seeing this: ${text}`}
+      testID="deck-card-reason"
+    >
+      <View
+        className="flex-row items-center rounded-pill"
+        style={{ gap: 6, paddingVertical: 5, paddingHorizontal: 10, backgroundColor: "rgba(13,13,15,0.55)" }}
+      >
+        <View className="bg-accent rounded-pill" style={{ width: 6, height: 6 }} />
+        <RNText
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+          style={{
+            flexShrink: 1,
+            fontFamily: fontFamily.bodySemibold,
+            fontSize: 11,
+            lineHeight: 13,
+            letterSpacing: 1,
+            textTransform: "uppercase",
+            color: palette.celluloid,
+          }}
+        >
+          {text}
+        </RNText>
+      </View>
+    </View>
+  )
+}
 
 export type CardCanvas =
   | { kind: "video"; playbackUrl: string }
@@ -361,7 +348,9 @@ function LeadBlock({
           accessibilityIgnoresInvertColors
         />
       ) : null}
-      <View
+      <ReasonTag card={card} />
+      {/* The caption carries its own scrim, from 70pt above the text to the foot, as designed. */}
+      <DarkScope
         pointerEvents="none"
         style={[
           {
@@ -369,72 +358,15 @@ function LeadBlock({
             left: 0,
             right: 0,
             bottom: 0,
-            height: height * 0.62,
+            paddingTop: 70,
+            paddingHorizontal: 18,
+            paddingBottom: 18,
           },
-          photoScrim,
+          captionScrim,
         ]}
-      />
-      {/* Over the photo's dark scrim: light text in both schemes. */}
-      <DarkScope
-        pointerEvents="box-none"
-        style={{
-          position: "absolute",
-          left: OVERLAY_INSET,
-          right: OVERLAY_INSET,
-          bottom: chrome.bottom,
-          gap: 16,
-        }}
       >
-        <PhotoCaption
-          card={card}
-          onShare={interactive ? onShare : undefined}
-          glass={interactive}
-        />
+        <PhotoCaption card={card} />
       </DarkScope>
-    </View>
-  )
-}
-
-/**
- * Why the deck served this card (`deck.next`'s `reasonText`), as the first card under the photo:
- * kept off the hero so the caption stays short. Styled like the portfolio's section cards.
- */
-function ReasonCard({
-  text,
-  width,
-  sectionWidth,
-}: {
-  text: string
-  width: number
-  sectionWidth: number
-}) {
-  return (
-    <View className="items-center pt-4" style={{ width }}>
-      <View
-        className="bg-surface gap-1 rounded-lg px-4 py-3"
-        style={{ width: sectionWidth, boxShadow: shadow.card }}
-        accessible
-        accessibilityLabel={`Why you're seeing this: ${text}`}
-        testID="deck-card-reason"
-      >
-        {/* Matches the section cards' titles (portfolio-native `SectionTitle`). */}
-        <Text className="font-heading text-body" maxFontSizeMultiplier={1.3}>
-          {"Why you're seeing this"}
-        </Text>
-        {/* One pill per reason (the server joins them with " · ", `deckReasonText`). */}
-        <View className="flex-row flex-wrap gap-2 pt-1">
-          {text.split(" · ").map((reason) => (
-            <View
-              key={reason}
-              className="bg-surfaceMuted min-h-8 justify-center rounded-pill px-3"
-            >
-              <Text variant="footnote" style={{ fontFamily: fontFamily.bodySemibold }}>
-                {reason}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
     </View>
   )
 }
@@ -626,13 +558,8 @@ export function DeckCard({
   const [activeVideo, setActiveVideo] = useState<string | null>("lead")
   const dataSaver = useDataSaver()
   const canvas = useMemo(() => cardCanvas(card), [card])
-  // Why the deck served this card (`deck.next`); the studio preview has none.
-  const reasonText = (card as Partial<Pick<DeckQueuedCard, "reasonText">>).reasonText ?? null
   const items = useMemo<Item[]>(() => {
-    const top: Item[] = [
-      { kind: "lead", key: "lead" },
-      ...(reasonText ? [{ kind: "reason", key: "reason", text: reasonText } as const] : []),
-    ]
+    const top: Item[] = [{ kind: "lead", key: "lead" }]
     // The lead block is the card's hero; a portfolio hero section would repeat it.
     // Empty list sections are left out, as on the public page.
     const sections = readRenderableSections(card.talent.sections, content, new Date()).filter(
@@ -652,7 +579,7 @@ export function DeckCard({
       ),
       { kind: "end", key: "end" },
     ]
-  }, [card.talent.sections, content, expanded, photos, reasonText])
+  }, [card.talent.sections, content, expanded, photos])
   const onViewableItemsChanged = useCallback(
     ({ viewableItems }: { viewableItems: ViewToken<Item>[] }) => {
       const reelSection = viewableItems.find(
@@ -738,8 +665,6 @@ export function DeckCard({
               }
               if (item.kind === "end")
                 return <EndOfPortfolio onShare={onShare} onDecide={onDecide} />
-              if (item.kind === "reason")
-                return <ReasonCard text={item.text} width={width} sectionWidth={sectionWidth} />
               if (item.kind === "photo")
                 return (
                   <View className="items-center pt-3" style={{ width }}>

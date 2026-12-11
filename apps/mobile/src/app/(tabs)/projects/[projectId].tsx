@@ -35,7 +35,7 @@ function roleFacts(role: Role): string[] {
   return facts
 }
 
-function RoleCard({ role, editable }: { role: Role; editable: boolean }) {
+function RoleCard({ role, editable, projectName }: { role: Role; editable: boolean; projectName: string }) {
   return (
     <PressableCard
       accessibilityRole="button"
@@ -70,7 +70,7 @@ function RoleCard({ role, editable }: { role: Role; editable: boolean }) {
           size="md"
           variant="secondary"
           accessibilityLabel={`Find talent for ${role.name}`}
-          onPress={() => router.navigate({ pathname: "/discover", params: { roleId: role.id, roleName: role.name } })}
+          onPress={() => router.navigate({ pathname: "/discover", params: { roleId: role.id, roleName: role.name, projectName } })}
           className="mt-2 self-start"
         />
       ) : null}
@@ -164,7 +164,7 @@ export default function ProjectScreen() {
       ) : (
         <View className="gap-3">
           {project.roles.map((role) => (
-            <RoleCard key={role.id} role={role} editable={active} />
+            <RoleCard key={role.id} role={role} editable={active} projectName={project.name} />
           ))}
         </View>
       )}

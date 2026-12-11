@@ -8,10 +8,12 @@ import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ScreenHeader } from "@/components/ui/screen-header"
-import { ErrorState, LoadingState } from "@/components/ui/states"
+import { Button } from "@/components/ui/button"
+import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { errorMessage } from "@/auth/session-provider"
 import { DeckCard } from "@/deck/deck-card"
+import { studioApi } from "@/studio/api"
 import { useStudio } from "@/studio/studio-provider"
 import { trpcQuery } from "@/trpc/query-client"
 
@@ -37,10 +39,11 @@ export default function PreviewScreen() {
   })
   const scrollGesture = useMemo(() => Gesture.Native(), [])
   const scrollMomentum = useSharedValue(false)
-  const chrome = useMemo(() => ({ top: 8, bottom: insets.bottom + 16 }), [insets.bottom])
-
+  const { pending, run, actionError } = useStudio()
   const profile = state?.talent.profile
   const live = profile?.status === "live"
+  // Live, the Unpublish bar below the card takes the home indicator's space.
+  const chrome = useMemo(() => ({ top: 8, bottom: live ? 16 : insets.bottom + 16 }), [live, insets.bottom])
 
   function onLayout(event: LayoutChangeEvent) {
     const { width, height } = event.nativeEvent.layout
@@ -91,6 +94,29 @@ export default function PreviewScreen() {
           <LoadingState />
         )}
       </View>
+      {live ? (
+        // Unpublishing lives here, beside what it takes down, rather than on the hub.
+        <View className="gap-3 px-5 pt-3" style={{ paddingBottom: insets.bottom + 8 }}>
+          {actionError ? <InlineError message={actionError} /> : null}
+          <Button
+            label="Unpublish"
+            variant="secondary"
+            size="md"
+            loading={pending === "unpublish"}
+            disabled={pending !== null}
+            onPress={() =>
+              Alert.alert("Unpublish your portfolio?", "Bookers stop seeing you until you publish again.", [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Unpublish",
+                  style: "destructive",
+                  onPress: () => void run("unpublish", () => studioApi.unpublish(), "Could not unpublish"),
+                },
+              ])
+            }
+          />
+        </View>
+      ) : null}
     </View>
   )
 }

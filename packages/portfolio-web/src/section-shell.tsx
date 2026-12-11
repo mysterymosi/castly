@@ -24,7 +24,7 @@ export function SectionShell({
       className={["px-4 py-8 sm:px-6", className].filter(Boolean).join(" ")}
     >
       {title ? (
-        <h2 className="font-heading text-foreground mb-4 text-xl font-semibold tracking-tight"
+        <h2 className="font-heading text-foreground mb-5 border-t border-foreground pt-3 text-2xl font-semibold tracking-tight sm:text-3xl"
         >
           {title}
         </h2>

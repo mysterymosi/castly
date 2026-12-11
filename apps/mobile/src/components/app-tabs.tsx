@@ -1,84 +1,97 @@
 import { fontFamily } from "@workspace/ui-tokens"
 import { NativeTabs } from "expo-router/unstable-native-tabs"
+import { Platform } from "react-native"
 
 import { useTokens } from "@/hooks/use-tokens"
 import { useActiveMode } from "@/mode/active-mode"
 
 /**
- * One mode's tabs at a time: talent sees the studio, bookers the deck and projects; Account, where
- * the mode switches, is in both. Hidden tabs can't be navigated to, so a mode's screens stay out of
- * the other mode entirely.
+ * The system tab bar (Liquid Glass on iOS 26, Material on Android), tinted to the brand. One mode's
+ * tabs at a time: talent sees the studio, bookers the deck and projects; Account, where the mode
+ * switches, is in both. Hidden tabs can't be navigated to, so a mode's screens stay out of the
+ * other mode entirely. The web build draws its own bar: see `app-tabs.web.tsx`.
  */
 export default function AppTabs() {
   const { color } = useTokens()
-  const mode = useActiveMode()
-  const talent = mode === "talent"
+  const talent = useActiveMode() === "talent"
 
   return (
     <NativeTabs
       // Back never lands on a tab the current mode hides: the default returns to the initial route
       // (`inbox`), and a mode's own tabs are the only ones it should reach.
       backBehavior="none"
-      backgroundColor={color.surface}
-      indicatorColor={color.accent}
-      tintColor={color.text}
-      iconColor={{ default: color.textMuted, selected: color.text }}
-      labelStyle={{
+      labelStyle={labelStyle(color)}
+      {...Platform.select({
+        // Liquid Glass picks its own label and icon colours from what is behind it (the deck is
+        // dark, the rest light); a fixed colour would vanish on one of them. Only the selection
+        // is branded: Safelight, the viewfinder's dot.
+        ios: { tintColor: color.accent },
         default: {
-          color: color.textMuted,
-          fontFamily: fontFamily.bodySemibold,
-          fontSize: 11,
+          backgroundColor: color.surface,
+          indicatorColor: color.surfaceMuted,
+          tintColor: color.text,
+          iconColor: { default: color.textMuted, selected: color.text },
+          rippleColor: color.surfaceMuted,
         },
-        selected: {
-          color: color.text,
-          fontFamily: fontFamily.bodyBold,
-          fontSize: 11,
-        },
-      }}
-      rippleColor={color.surfaceMuted}
+      })}
     >
+      {/* Phosphor glyphs rendered to template images (`assets/tabs`, from the canvas's set), so
+          the system tints them; Fill when selected. The viewfinder, the brand mark, stands for
+          each mode's home tab. */}
       <NativeTabs.Trigger name="studio" hidden={!talent}>
         <NativeTabs.Trigger.Label>Studio</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "square.grid.2x2", selected: "square.grid.2x2.fill" }}
-          md="dashboard"
-        />
+        <NativeTabs.Trigger.Icon src={tabIcons.viewfinder} renderingMode="template" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="discover" hidden={talent}>
         <NativeTabs.Trigger.Label>Discover</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }}
-          md="style"
-        />
+        <NativeTabs.Trigger.Icon src={tabIcons.viewfinder} renderingMode="template" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="projects" hidden={talent}>
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "folder", selected: "folder.fill" }}
-          md="folder"
-        />
+        <NativeTabs.Trigger.Icon src={tabIcons.projects} renderingMode="template" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="inbox">
         <NativeTabs.Trigger.Label>Inbox</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{ default: "bubble.left.and.bubble.right", selected: "bubble.left.and.bubble.right.fill" }}
-          md="forum"
-        />
+        <NativeTabs.Trigger.Icon src={tabIcons.inbox} renderingMode="template" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="account">
         <NativeTabs.Trigger.Label>Account</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          sf={{
-            default: "person.crop.circle",
-            selected: "person.crop.circle.fill",
-          }}
-          md="account_circle"
-        />
+        <NativeTabs.Trigger.Icon src={tabIcons.account} renderingMode="template" />
       </NativeTabs.Trigger>
     </NativeTabs>
   )
+}
+
+const tabIcons = {
+  viewfinder: {
+    default: require("../../assets/tabs/viewfinder.png"),
+    selected: require("../../assets/tabs/viewfinder-selected.png"),
+  },
+  projects: {
+    default: require("../../assets/tabs/projects.png"),
+    selected: require("../../assets/tabs/projects-selected.png"),
+  },
+  inbox: {
+    default: require("../../assets/tabs/inbox.png"),
+    selected: require("../../assets/tabs/inbox-selected.png"),
+  },
+  account: {
+    default: require("../../assets/tabs/account.png"),
+    selected: require("../../assets/tabs/account-selected.png"),
+  },
+}
+
+type Palette = ReturnType<typeof useTokens>["color"]
+
+/** Inter Tight on every platform; colours only where the system doesn't choose them (Android). */
+function labelStyle(color: Palette) {
+  const ios = Platform.OS === "ios"
+  return {
+    default: { fontFamily: fontFamily.bodyMedium, fontSize: 11, ...(ios ? null : { color: color.textMuted }) },
+    selected: { fontFamily: fontFamily.bodySemibold, fontSize: 11, ...(ios ? null : { color: color.text }) },
+  }
 }

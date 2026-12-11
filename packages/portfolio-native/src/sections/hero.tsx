@@ -48,7 +48,7 @@ function HeroSection({ config, mediaMeta, content, cardWidth = CARD_WIDTH }: Sec
         className="self-center rounded-lg"
       />
       {config.headline ? (
-        <Text numberOfLines={2} maxFontSizeMultiplier={1.3} className="mt-2 font-heading text-title-sm text-text">
+        <Text numberOfLines={2} maxFontSizeMultiplier={1.3} className="mt-2 font-display text-text" style={{ fontSize: 18, lineHeight: 24, letterSpacing: -0.3 }}>
           {config.headline}
         </Text>
       ) : null}

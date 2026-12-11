@@ -16,10 +16,10 @@ import { useStudio } from "@/studio/studio-provider"
 type Status = "available" | "partial" | "booked"
 const next: Record<Status, Status> = { available: "partial", partial: "booked", booked: "available" }
 const statusLabel: Record<Status, string> = { available: "Free", partial: "Some days", booked: "Booked" }
-const statusStyle: Record<Status, { box: string; tone: "default" | "onInverse" | "onPass" }> = {
+const statusStyle: Record<Status, { box: string; tone: "default" | "onInverse" }> = {
   available: { box: "bg-surface border border-borderStrong", tone: "default" },
   partial: { box: "bg-accent/25 border border-accent", tone: "default" },
-  booked: { box: "bg-pass", tone: "onPass" },
+  booked: { box: "bg-inverse", tone: "onInverse" },
 }
 
 function monthName(key: string, withYear: boolean) {
