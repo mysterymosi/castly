@@ -2,6 +2,9 @@ import type { ColorRole } from "@workspace/ui-tokens"
 import type { Icon as PhosphorIcon, IconWeight } from "phosphor-react-native"
 // One file per icon: the package's index pulls in all ~1,500 icons, and Metro doesn't tree-shake.
 import { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwise"
+import { GearSixIcon } from "phosphor-react-native/src/icons/GearSix"
+import { BellIcon } from "phosphor-react-native/src/icons/Bell"
+import { ArrowsLeftRightIcon } from "phosphor-react-native/src/icons/ArrowsLeftRight"
 import { ArrowRightIcon } from "phosphor-react-native/src/icons/ArrowRight"
 import { ArrowUpIcon } from "phosphor-react-native/src/icons/ArrowUp"
 import { ArrowUUpLeftIcon } from "phosphor-react-native/src/icons/ArrowUUpLeft"
@@ -47,6 +50,15 @@ import { UserCircleIcon } from "phosphor-react-native/src/icons/UserCircle"
 import { VideoCameraIcon } from "phosphor-react-native/src/icons/VideoCamera"
 import { WarningIcon } from "phosphor-react-native/src/icons/Warning"
 import { XIcon } from "phosphor-react-native/src/icons/X"
+import { MaskHappyIcon } from "phosphor-react-native/src/icons/MaskHappy"
+import { CameraIcon } from "phosphor-react-native/src/icons/Camera"
+import { PersonSimpleTaiChiIcon } from "phosphor-react-native/src/icons/PersonSimpleTaiChi"
+import { PaintBrushIcon } from "phosphor-react-native/src/icons/PaintBrush"
+import { ApertureIcon } from "phosphor-react-native/src/icons/Aperture"
+import { DotsThreeIcon } from "phosphor-react-native/src/icons/DotsThree"
+import { NotePencilIcon } from "phosphor-react-native/src/icons/NotePencil"
+import { MicrophoneIcon } from "phosphor-react-native/src/icons/Microphone"
+import { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass"
 import { View } from "react-native"
 
 import { useTokens } from "@/hooks/use-tokens"
@@ -103,6 +115,18 @@ const icons = {
   undo: ArrowUUpLeftIcon,
   flag: FlagIcon,
   settings: SlidersHorizontalIcon,
+  gear: GearSixIcon,
+  bell: BellIcon,
+  swap: ArrowsLeftRightIcon,
+  mask: MaskHappyIcon,
+  camera: CameraIcon,
+  dance: PersonSimpleTaiChiIcon,
+  brush: PaintBrushIcon,
+  aperture: ApertureIcon,
+  more: DotsThreeIcon,
+  note: NotePencilIcon,
+  mic: MicrophoneIcon,
+  search: MagnifyingGlassIcon,
 } as const satisfies Record<string, PhosphorIcon>
 
 export type IconName = keyof typeof icons
@@ -115,7 +139,7 @@ type IconProps = {
   size?: number
   tone?: ColorRole
   color?: string
-  /** Regular unless the glyph is solid by design; `bold` for small sizes, `fill` for selected states. */
+  /** Bold unless the glyph is solid by design; `regular` for large decorative glyphs, `fill` for selected states. */
   weight?: IconWeight
 }
 
@@ -125,7 +149,7 @@ export function Icon({ name, size = 22, tone = "text", color, weight }: IconProp
   return (
     // Decorative: the control around it carries the label.
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
-      <Glyph size={size} color={color ?? tokens[tone]} weight={weight ?? solid[name] ?? "regular"} />
+      <Glyph size={size} color={color ?? tokens[tone]} weight={weight ?? solid[name] ?? "bold"} />
     </View>
   )
 }

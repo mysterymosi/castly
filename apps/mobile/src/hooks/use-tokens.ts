@@ -5,7 +5,7 @@ import { useColorScheme } from "react-native"
 /** A subtree pinned to one scheme (`theme/dark-scope.tsx`); null follows the app. */
 export const SchemeOverride = createContext<ColorScheme | null>(null)
 
-/** The scheme in effect: a `DarkScope` above, else the choice in Account, else the phone's. */
+/** The scheme in effect: a `DarkScope` above, else the choice in Settings, else the phone's. */
 export function useScheme(): ColorScheme {
   const override = useContext(SchemeOverride)
   const system = useColorScheme()

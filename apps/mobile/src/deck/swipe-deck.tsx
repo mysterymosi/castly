@@ -28,7 +28,8 @@ import { scheduleOnRN } from "react-native-worklets"
 
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
-import { ErrorState, LoadingState } from "@/components/ui/states"
+import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton"
+import { ErrorState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import {
   cardId,
@@ -312,7 +313,9 @@ export function SwipeDeck({
           loadMoreError ? (
             <ErrorState message={loadMoreError} onRetry={onNearEnd} />
           ) : (
-            <LoadingState label="Finding more talent" />
+            <SkeletonGroup label="Finding more talent" className="flex-1">
+              <Skeleton className="flex-1" />
+            </SkeletonGroup>
           )
         ) : null}
         {size && !current && exhausted ? (

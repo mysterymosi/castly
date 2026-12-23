@@ -96,10 +96,10 @@ export async function pickCanvas(): Promise<CanvasPick | null> {
   return { kind, uri: asset.uri, mimeType: kind === "video" ? mimeType : "image/jpeg" }
 }
 
-/** JPEG for upload: 2048 wide, or a canvas still at `canvasSpec.stillHeight` tall. */
-export async function compressImage(uri: string, { canvas = false } = {}) {
+/** JPEG for upload: `width` wide (2048), or a canvas still at `canvasSpec.stillHeight` tall. */
+export async function compressImage(uri: string, { canvas = false, width = 2048 } = {}) {
   const rendered = await ImageManipulator.manipulate(uri)
-    .resize(canvas ? { height: canvasSpec.stillHeight } : { width: 2048 })
+    .resize(canvas ? { height: canvasSpec.stillHeight } : { width })
     .renderAsync()
   const manipulated = await rendered.saveAsync({
     compress: 0.82,
@@ -264,8 +264,11 @@ export function fileByteSize(fileUri: string) {
   return new File(fileUri).size
 }
 
-export async function uploadImageFromUri(uri: string): Promise<MediaStatusOutput> {
-  const compressedUri = await compressImage(uri)
+export async function uploadImageFromUri(
+  uri: string,
+  options: { width?: number } = {}
+): Promise<MediaStatusOutput> {
+  const compressedUri = await compressImage(uri, options)
   const upload = await createUpload("image", "image/jpeg", fileByteSize(compressedUri))
   await transferUpload(upload, compressedUri, "image/jpeg")
   return waitForReady(upload.mediaId)

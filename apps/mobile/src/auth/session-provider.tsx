@@ -3,6 +3,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 
 import { authApi } from "@/auth/client"
 import { clearSession, currentUser, saveSession } from "@/auth/session"
+import { clearActiveMode, setActiveMode } from "@/mode/mode-store"
 import { pushDeviceOptions } from "@/notification/device-query"
 import { revokePushDevice, watchPushDevice } from "@/notification/push"
 import { queryClient } from "@/trpc/query-client"
@@ -56,7 +57,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await saveSession(session)
     // Best effort: if it fails, that side's own screen still offers to turn the mode on.
     if (intent) await authApi.enableMode(intent).catch(() => {})
-    setMe(await authApi.me())
+    const signedIn = await authApi.me()
+    // Open on the side the account last used, on whichever device that was. A side just chosen
+    // on Welcome wins (the Code screen has already shown it).
+    if (!intent && signedIn.lastActiveMode) setActiveMode(signedIn.lastActiveMode)
+    setMe(signedIn)
     setStatus("signedIn")
   }, [])
 
@@ -65,6 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearSession()
     // Nothing cached for this user may show up for the next one.
     queryClient.clear()
+    clearActiveMode()
     setMe(null)
     setDraft({ email: "" })
     setStatus("signedOut")

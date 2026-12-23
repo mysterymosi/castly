@@ -1,15 +1,21 @@
-import { Host, Switch } from "@expo/ui"
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { Linking, Platform, View } from "react-native"
+import { ActivityIndicator, Linking, Platform } from "react-native"
 
-import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
-import { InlineError, LoadingState } from "@/components/ui/states"
-import { Text } from "@/components/ui/text"
+import { ListRow, ListSection } from "@/components/ui/list"
+import { InlineError } from "@/components/ui/states"
+import { Switch } from "@/components/ui/switch"
+import { useTokens } from "@/hooks/use-tokens"
 import { queryClient, trpcQuery } from "@/trpc/query-client"
 
 import { pushDeviceOptions } from "./device-query"
 import { syncPushDevice } from "./push"
+
+const icons = {
+  interest: "star",
+  match: "card",
+  message: "message",
+  brief: "brief",
+} as const
 
 const labels = {
   interest: "New interests",
@@ -36,6 +42,7 @@ function NativeNotificationSettings({
   userId: string
   disabled: boolean
 }) {
+  const { color } = useTokens()
   const deviceOptions = pushDeviceOptions(userId)
   const device = useQuery(deviceOptions)
   const preferencesOptions = trpcQuery.notification.preferences.queryOptions()
@@ -60,78 +67,76 @@ function NativeNotificationSettings({
   if (device.data === "unavailable") return null
 
   return (
-    <View className="gap-3">
-      <Text variant="caption" tone="muted">
-        Push notifications
-      </Text>
-      <Card className="gap-3">
-        {device.isPending ? (
-          <LoadingState label="Checking this device" />
-        ) : null}
-        {device.data === "enable" || device.isError ? (
-          <Button
-            label="Enable push on this device"
-            size="md"
-            variant="secondary"
-            loading={enable.isPending}
-            disabled={disabled}
-            onPress={() => enable.mutate()}
-          />
-        ) : null}
-        {device.data === "settings" ? (
-          <>
-            <Text variant="footnote" tone="muted">
-              Push notifications are off in your device settings.
-            </Text>
-            <Button
-              label="Open device settings"
-              size="md"
-              variant="secondary"
-              disabled={disabled}
-              onPress={() => void Linking.openSettings()}
-            />
-          </>
-        ) : null}
-        {enable.isError ? (
-          <InlineError message="Could not enable push. Try again when you’re online." />
-        ) : null}
-        {preferences.data?.map((item) => (
-          <Host
-            matchContents={{ vertical: true }}
-            key={item.category}
-            style={{ minHeight: 44 }}
-          >
+    <ListSection title="Notifications">
+      {device.isPending ? (
+        <ListRow icon="bell" title="Push notifications" subtitle="Checking this device…" />
+      ) : null}
+      {device.data === "enable" || device.isError ? (
+        <ListRow
+          icon="bell"
+          title="Push notifications"
+          subtitle="Off on this device. Tap to turn on."
+          disabled={disabled || enable.isPending}
+          trailing={enable.isPending ? <ActivityIndicator color={color.text} /> : undefined}
+          onPress={() => enable.mutate()}
+        />
+      ) : null}
+      {device.data === "settings" ? (
+        <ListRow
+          icon="bell"
+          title="Push notifications"
+          subtitle="Off in your device settings"
+          value="Settings"
+          disabled={disabled}
+          onPress={() => void Linking.openSettings()}
+        />
+      ) : null}
+      {enable.isError ? (
+        <InlineError
+          message="Could not enable push. Try again when you’re online."
+          className="mx-5 my-2"
+        />
+      ) : null}
+      {preferences.data?.map((item) => (
+        <ListRow
+          key={item.category}
+          icon={icons[item.category]}
+          title={labels[item.category]}
+          subtitle={
+            item.category === "brief" && item.enabled && item.cadence === "weekly"
+              ? "In a weekly digest"
+              : undefined
+          }
+          trailing={
             <Switch
-              label={labels[item.category]}
-              value={item.enabled}
+              accessibilityLabel={labels[item.category]}
+              // Shows the choice while it saves; a failed save slides back.
+              value={
+                save.isPending && save.variables.category === item.category
+                  ? save.variables.enabled
+                  : item.enabled
+              }
               disabled={disabled || save.isPending}
               onValueChange={(enabled) => save.mutate({ ...item, enabled })}
             />
-          </Host>
-        ))}
-        {preferences.data?.find(
-          (item) =>
-            item.category === "brief" &&
-            item.enabled &&
-            item.cadence === "weekly"
-        ) ? (
-          <Text variant="footnote" tone="muted">
-            Role briefs arrive in a weekly digest.
-          </Text>
-        ) : null}
-        {preferences.isError ? (
-          <Button
-            label="Retry loading preferences"
-            size="md"
-            variant="secondary"
-            disabled={disabled}
-            onPress={() => void preferences.refetch()}
-          />
-        ) : null}
-        {save.isError ? (
-          <InlineError message="Could not save your notification preferences." />
-        ) : null}
-      </Card>
-    </View>
+          }
+        />
+      ))}
+      {preferences.isError ? (
+        <ListRow
+          icon="refresh"
+          title="Retry loading preferences"
+          disabled={disabled}
+          accessory="none"
+          onPress={() => void preferences.refetch()}
+        />
+      ) : null}
+      {save.isError ? (
+        <InlineError
+          message="Could not save your notification preferences."
+          className="mx-5 my-2"
+        />
+      ) : null}
+    </ListSection>
   )
 }

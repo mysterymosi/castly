@@ -3,13 +3,15 @@ import { NativeTabs } from "expo-router/unstable-native-tabs"
 import { Platform } from "react-native"
 
 import { useTokens } from "@/hooks/use-tokens"
+import { haptics } from "@/lib/haptics"
 import { useActiveMode } from "@/mode/active-mode"
 
 /**
  * The system tab bar (Liquid Glass on iOS 26, Material on Android), tinted to the brand. One mode's
- * tabs at a time: talent sees the studio, bookers the deck and projects; Account, where the mode
- * switches, is in both. Hidden tabs can't be navigated to, so a mode's screens stay out of the
- * other mode entirely. The web build draws its own bar: see `app-tabs.web.tsx`.
+ * tabs at a time: talent sees Inbox and Studio; bookers Discover, Projects, Inbox and Profile.
+ * Studio and Profile hold the mode switch and Settings. Hidden tabs can't be navigated to, so a
+ * mode's screens stay out of the other mode entirely. The web build draws its own bar: see
+ * `app-tabs.web.tsx`.
  */
 export default function AppTabs() {
   const { color } = useTokens()
@@ -37,34 +39,39 @@ export default function AppTabs() {
     >
       {/* Phosphor glyphs rendered to template images (`assets/tabs`, from the canvas's set), so
           the system tints them; Fill when selected. The viewfinder, the brand mark, stands for
-          each mode's home tab. */}
-      <NativeTabs.Trigger name="studio" hidden={!talent}>
-        <NativeTabs.Trigger.Label>Studio</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon src={tabIcons.viewfinder} renderingMode="template" />
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="discover" hidden={talent}>
+          the deck. */}
+      <NativeTabs.Trigger name="discover" listeners={tabListeners} hidden={talent}>
         <NativeTabs.Trigger.Label>Discover</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={tabIcons.viewfinder} renderingMode="template" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="projects" hidden={talent}>
+      <NativeTabs.Trigger name="projects" listeners={tabListeners} hidden={talent}>
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={tabIcons.projects} renderingMode="template" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="inbox">
+      <NativeTabs.Trigger name="inbox" listeners={tabListeners}>
         <NativeTabs.Trigger.Label>Inbox</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={tabIcons.inbox} renderingMode="template" />
       </NativeTabs.Trigger>
 
-      <NativeTabs.Trigger name="account">
-        <NativeTabs.Trigger.Label>Account</NativeTabs.Trigger.Label>
+      {/* The last slot is the person's own: the talent's studio, the booker's profile. Each carries
+          the mode switch (its title) and Settings (its gear). */}
+      <NativeTabs.Trigger name="studio" listeners={tabListeners} hidden={!talent}>
+        <NativeTabs.Trigger.Label>Studio</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon src={tabIcons.account} renderingMode="template" />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="profile" listeners={tabListeners} hidden={talent}>
+        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={tabIcons.account} renderingMode="template" />
       </NativeTabs.Trigger>
     </NativeTabs>
   )
 }
+
+/** `tabPress` is only emitted for taps on the bar, never for `router.navigate` from a screen. */
+const tabListeners = { tabPress: () => haptics.selection() }
 
 const tabIcons = {
   viewfinder: {

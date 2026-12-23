@@ -43,7 +43,7 @@ export default function BookerVerificationScreen() {
   const error = profile.error ?? review.error
   let content
   if (!isBooker) {
-    content = <Text variant="body">Turn on booker mode in Account to request professional verification.</Text>
+    content = <Text variant="body">Turn on booker mode in Settings to request professional verification.</Text>
   } else if (error && !state) {
     content = <ErrorState
       message={errorMessage(error, "Could not load your verification")}

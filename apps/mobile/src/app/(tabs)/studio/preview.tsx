@@ -9,7 +9,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { Button } from "@/components/ui/button"
-import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
+import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton"
+import { ErrorState, InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { errorMessage } from "@/auth/session-provider"
 import { DeckCard } from "@/deck/deck-card"
@@ -91,7 +92,9 @@ export default function PreviewScreen() {
         ) : card.error ? (
           <ErrorState message={errorMessage(card.error, "Could not load the preview")} onRetry={() => void card.refetch()} />
         ) : (
-          <LoadingState />
+          <SkeletonGroup label="Loading your preview" className="flex-1">
+            <Skeleton className="flex-1" />
+          </SkeletonGroup>
         )}
       </View>
       {live ? (

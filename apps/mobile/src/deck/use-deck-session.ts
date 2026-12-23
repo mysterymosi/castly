@@ -20,7 +20,7 @@ import { queryClient, trpcQuery } from "@/trpc/query-client"
 export const DECK_PAGE_SIZE = 10
 
 /**
- * Opens a session (for a role, when given) with the booker's shortlist goal from Account, and
+ * Opens a session (for a role, when given) with the booker's shortlist goal from Settings, and
  * serves its first page.
  */
 async function openSession(roleId: string | null, filters: TalentFilters) {
@@ -107,8 +107,10 @@ export function useDeckSession(enabled: boolean, roleId: string | null, filters:
     return run
   }, [])
 
+  // Projects show shortlisted and match counts, so a like or an undo moves them too.
   const shortlistsChanged = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: trpcQuery.shortlist.pathKey() })
+    void queryClient.invalidateQueries({ queryKey: trpcQuery.project.pathKey() })
   }, [])
 
   /** Records a decision on a served card. Resolves once the server has it; rejects on failure. */

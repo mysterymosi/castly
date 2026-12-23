@@ -7,7 +7,6 @@ import { Pressable, Text as RNText, View, type TextStyle } from "react-native"
 
 import { Icon } from "@/components/ui/icon"
 import { Button } from "@/components/ui/button"
-import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
 import { mainPhotoUri } from "@/studio/decision-card-preview"
 import { editorRoute, sectionMeta, type CoreSectionType } from "@/studio/section-meta"
@@ -411,19 +410,5 @@ export function HubRows({ state }: { state: StudioState }) {
         <HubRow key={row.key} row={row} />
       ))}
     </View>
-  )
-}
-
-/** The screen title, set as the canvas sets it (33 on its natural line, tracked -0.82). */
-export function StudioTitle() {
-  return (
-    <Text
-      variant="display-sm"
-      accessibilityRole="header"
-      className="tracking-[-0.82px]"
-      style={displayLine(33)}
-    >
-      Studio
-    </Text>
   )
 }

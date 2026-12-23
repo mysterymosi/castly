@@ -8,7 +8,6 @@ export default function ProjectsLayout() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="[projectId]" />
-      <Stack.Screen name="shortlists" />
       <Stack.Screen name="shortlist/[shortlistId]" />
       <Stack.Screen name="compare" />
       <Stack.Screen
@@ -22,7 +21,7 @@ export default function ProjectsLayout() {
         }}
       />
       <Stack.Screen name="new" options={{ presentation: "modal" }} />
-      <Stack.Screen name="role" options={{ presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+      <Stack.Screen name="role" options={{ presentation: "modal" }} />
     </Stack>
   )
 }

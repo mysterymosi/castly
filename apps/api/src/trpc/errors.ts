@@ -59,6 +59,7 @@ const bookerCode = {
   not_on_shortlist: "BAD_REQUEST",
   work_email_unavailable: "PRECONDITION_FAILED",
   verification_already_pending: "CONFLICT",
+  invalid_avatar: "BAD_REQUEST",
 } as const
 
 const deckCode = {

@@ -5,11 +5,12 @@ import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { verticalNoun } from "../interest/copy.js"
+import { imageThumbUrl } from "../media/service.js"
 import { recordPush } from "../notification/events.js"
 import { MatchError } from "./errors.js"
 
 const { matches, conversations, conversationParticipants, messages,
-  bookerProfiles, talentProfiles, roles, projects } = schema
+  bookerProfiles, mediaAssets, talentProfiles, roles, projects } = schema
 
 /** What names a match on screen; shared by the inbox query and the single-match lookup. */
 const summaryFields = {
@@ -17,6 +18,7 @@ const summaryFields = {
   conversationId: conversations.id,
   company: bookerProfiles.companyName,
   vertical: bookerProfiles.vertical,
+  bookerAvatar: mediaAssets,
   talentName: talentProfiles.displayName,
   projectName: projects.name,
   roleName: roles.name,
@@ -55,6 +57,7 @@ function matchRows(db: Db, userId: string) {
         eq(conversationParticipants.userId, userId),
       ))
       .leftJoin(bookerProfiles, eq(bookerProfiles.userId, matches.bookerId))
+      .leftJoin(mediaAssets, eq(mediaAssets.id, bookerProfiles.avatarMediaId))
       .leftJoin(talentProfiles, eq(talentProfiles.userId, matches.talentId))
       .leftJoin(roles, eq(roles.id, matches.roleId))
       .leftJoin(projects, eq(projects.id, roles.projectId))
@@ -77,6 +80,7 @@ function matchSummary(row: SummaryRow, viewer: string) {
       role: viewerIsBooker ? "talent" as const : "booker" as const,
       name: viewerIsBooker ? row.talentName || "Talent"
         : row.company || bookerRole[0]!.toUpperCase() + bookerRole.slice(1),
+      avatarUrl: viewerIsBooker ? null : imageThumbUrl(row.bookerAvatar),
     },
     projectName: row.projectName,
     roleName: row.roleName,
@@ -123,6 +127,7 @@ async function loadMatch(db: Db, userId: string, matchId: string) {
       eq(conversationParticipants.userId, userId),
     ))
     .leftJoin(bookerProfiles, eq(bookerProfiles.userId, matches.bookerId))
+    .leftJoin(mediaAssets, eq(mediaAssets.id, bookerProfiles.avatarMediaId))
     .leftJoin(talentProfiles, eq(talentProfiles.userId, matches.talentId))
     .leftJoin(roles, eq(roles.id, matches.roleId))
     .leftJoin(projects, eq(projects.id, roles.projectId))

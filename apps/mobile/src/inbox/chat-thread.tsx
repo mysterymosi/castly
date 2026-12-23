@@ -26,15 +26,11 @@ import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Screen, useKeyboardInset } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
-import {
-  EmptyState,
-  ErrorState,
-  InlineError,
-  LoadingState,
-} from "@/components/ui/states"
+import { Skeleton, SkeletonHandoff } from "@/components/ui/skeleton"
+import { EmptyState, ErrorState, InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
-import { Avatar } from "@/inbox/avatar"
+import { Avatar } from "@/components/ui/avatar"
 import {
   clockTime,
   dayDivider,
@@ -286,7 +282,12 @@ export function ChatThread({
             onRetry={() => void match.refetch()}
           />
         ) : (
-          <LoadingState label="Opening chat" />
+          <SkeletonHandoff
+            loading
+            fill
+            label="Opening chat"
+            skeleton={<MessagesSkeleton />}
+          />
         )}
       </Screen>
     )
@@ -323,7 +324,12 @@ export function ChatThread({
         >
           <Icon name="chevron-left" size={22} />
         </Pressable>
-        <Avatar name={counterpart.name} size={44} present={live.peerPresent} />
+        <Avatar
+          name={counterpart.name}
+          size={44}
+          present={live.peerPresent}
+          imageUrl={counterpart.avatarUrl}
+        />
         <View className="flex-1" style={{ gap: 2 }}>
           <RNText
             numberOfLines={1}
@@ -547,17 +553,18 @@ export function ChatThread({
       <View style={{ flex: 1, paddingBottom: keyboard }}>
         {header}
         <View style={{ flex: 1, paddingHorizontal: 16 }}>
-          {!history.data ? (
-            history.isError ? (
-              <ErrorState
-                message="Could not load messages."
-                onRetry={() => void history.refetch()}
-              />
-            ) : (
-              <LoadingState label="Loading messages" />
-            )
+          {!history.data && history.isError ? (
+            <ErrorState
+              message="Could not load messages."
+              onRetry={() => void history.refetch()}
+            />
           ) : (
-            <>
+            <SkeletonHandoff
+              loading={!history.data}
+              fill
+              label="Loading messages"
+              skeleton={<MessagesSkeleton />}
+            >
               {history.isRefetchError && !history.isFetchNextPageError ? (
                 <View style={{ paddingTop: 12 }}>
                   <InlineError message="Messages could not refresh." />
@@ -682,11 +689,41 @@ export function ChatThread({
                   }}
                 />
               )}
-            </>
+            </SkeletonHandoff>
           )}
         </View>
         {footer}
       </View>
+    </View>
+  )
+}
+
+/** Bubbles to come, newest at the foot like the thread. */
+function MessagesSkeleton() {
+  return (
+    <View
+      className="flex-1 justify-end"
+      style={{ gap: 12, paddingVertical: 18 }}
+    >
+      {(
+        [
+          { width: "62%", height: 44 },
+          { width: "48%", height: 44, mine: true },
+          { width: "74%", height: 66 },
+          { width: "38%", height: 44 },
+          { width: "66%", height: 66, mine: true },
+        ] as const
+      ).map((bubble, i) => (
+        <Skeleton
+          key={i}
+          style={{
+            width: bubble.width,
+            height: bubble.height,
+            borderRadius: 18,
+            alignSelf: "mine" in bubble ? "flex-end" : "flex-start",
+          }}
+        />
+      ))}
     </View>
   )
 }

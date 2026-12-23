@@ -55,7 +55,7 @@ export default function QuickStartScreen() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
 
   // The grid uploads as photos are picked; Finish waits for enough of them to be in.
   const photoIds = state.talent.photoMediaIds

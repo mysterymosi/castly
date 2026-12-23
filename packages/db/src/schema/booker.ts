@@ -18,7 +18,7 @@ import {
 
 import { primaryUuid, timestamptz } from "./columns.js"
 import { users } from "./identity.js"
-import { talentProfiles } from "./talent.js"
+import { mediaAssets, talentProfiles } from "./talent.js"
 import { categories, cities } from "./taxonomy.js"
 
 /** PRD §6.2 "what kind of work do you do?". Adding a value is `ALTER TYPE … ADD VALUE`. */
@@ -91,6 +91,8 @@ export const bookerProfiles = pgTable(
       .array()
       .notNull()
       .default(sql`'{}'::project_type[]`),
+    /** Optional profile photo; initials stand in without one. Deleting the media clears it. */
+    avatarMediaId: uuid("avatar_media_id").references(() => mediaAssets.id, { onDelete: "set null" }),
     verificationTier: verificationTier("verification_tier").notNull().default("phone"),
     /**
      * First request timestamp, still returned to older clients. Verification outcomes are in
@@ -100,7 +102,10 @@ export const bookerProfiles = pgTable(
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
-  (table) => [index("booker_profiles_city_id_idx").on(table.cityId)],
+  (table) => [
+    index("booker_profiles_city_id_idx").on(table.cityId),
+    index("booker_profiles_avatar_media_id_idx").on(table.avatarMediaId),
+  ],
 )
 
 /**

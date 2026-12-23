@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server"
 import {
   enableModeInput,
+  setActiveModeInput,
   healthSchema,
   meSchema,
   refreshInput,
@@ -24,7 +25,13 @@ import { talentRouter } from "../talent/router.js"
 import { assertAdult } from "../auth/age.js"
 import { otpLimiter } from "../auth/rate-limit.js"
 import { AuthRejected, INVALID_OTP_MESSAGE } from "../auth/supabase.js"
-import { enableUserMode, findUserByEmail, readMe, recordSignup } from "../auth/users.js"
+import {
+  enableUserMode,
+  findUserByEmail,
+  readMe,
+  recordSignup,
+  setLastActiveMode,
+} from "../auth/users.js"
 import { callProcedure } from "./errors.js"
 import {
   authedProcedure,
@@ -126,6 +133,18 @@ const authRouter = router({
       callProcedure(async () => {
         const modes = await enableUserMode(ctx.db, ctx.userId, input.mode)
         return { modes }
+      })
+    ),
+
+  setActiveMode: authedProcedure
+    .input(setActiveModeInput)
+    .mutation(({ ctx, input }) =>
+      callProcedure(async () => {
+        const recorded = await setLastActiveMode(ctx.db, ctx.userId, input.mode)
+        if (!recorded) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Turn on ${input.mode} mode first` })
+        }
+        return { mode: input.mode }
       })
     ),
 })

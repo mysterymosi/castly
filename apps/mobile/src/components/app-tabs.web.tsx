@@ -15,8 +15,8 @@ const BAR_BOTTOM = 18
 
 /**
  * The web tab bar, drawn to the design (native builds use the system bar, `app-tabs.tsx`): a hairline, equal columns, the
- * viewfinder for the mode's home tab. One mode's tabs at a time: talent sees the studio, bookers
- * the deck and projects; Account, where the mode switches, is in both. It turns dark with the
+ * viewfinder for the deck. One mode's tabs at a time: talent sees Inbox and Studio; bookers
+ * Discover, Projects, Inbox and Profile. Studio and Profile hold the mode switch and Settings. It turns dark with the
  * deck, which is always projected on dark.
  */
 export default function AppTabs() {
@@ -25,11 +25,7 @@ export default function AppTabs() {
   const onDeck = usePathname().startsWith("/discover")
   const bar = (
     <TabBar dark={onDeck} bottom={Math.max(BAR_BOTTOM, insets.bottom - 16)}>
-      {talent ? (
-        <TabTrigger name="studio" href="/studio" asChild>
-          <TabButton icon="viewfinder" label="Studio" />
-        </TabTrigger>
-      ) : (
+      {talent ? null : (
         <>
           <TabTrigger name="discover" href="/discover" asChild>
             <TabButton icon="viewfinder" label="Discover" />
@@ -42,9 +38,16 @@ export default function AppTabs() {
       <TabTrigger name="inbox" href="/inbox" asChild>
         <TabButton icon="inbox" label="Inbox" />
       </TabTrigger>
-      <TabTrigger name="account" href="/account" asChild>
-        <TabButton icon="account" label="Account" />
-      </TabTrigger>
+      {/* The person's own tab: the mode switch (its title) and Settings (its gear). */}
+      {talent ? (
+        <TabTrigger name="studio" href="/studio" asChild>
+          <TabButton icon="account" label="Studio" />
+        </TabTrigger>
+      ) : (
+        <TabTrigger name="profile" href="/profile" asChild>
+          <TabButton icon="account" label="Profile" />
+        </TabTrigger>
+      )}
     </TabBar>
   )
 

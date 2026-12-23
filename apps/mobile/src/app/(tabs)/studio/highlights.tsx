@@ -23,7 +23,7 @@ export default function HighlightsScreen() {
   const saved = threeFacts(state?.talent.profile.cardConfig.highlightFacts)
   const [facts, setFacts] = useState<string[]>(saved)
 
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
 
   return (
     <EditorScreen

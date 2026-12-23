@@ -1,12 +1,14 @@
 import {
   bookerProfileStateSchema,
   professionalVerificationStateSchema,
+  setBookerAvatarInput,
   submitProfessionalVerificationInput,
   updateBookerProfileInput,
 } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router } from "../trpc/trpc.js"
+import { setBookerAvatar } from "./avatar.js"
 import { getProfessionalVerification, submitProfessionalVerification } from "./professional-review.js"
 import {
   getBookerProfileState,
@@ -28,6 +30,14 @@ export const bookerRouter = router({
     .output(bookerProfileStateSchema)
     .mutation(({ ctx, input }) => {
       return callProcedure(() => updateBookerProfile(ctx.db, ctx.userId, input))
+    }),
+
+  /** The profile photo, from an uploaded image of the booker's own; null removes it. */
+  setAvatar: bookerProcedure
+    .input(setBookerAvatarInput)
+    .output(bookerProfileStateSchema)
+    .mutation(({ ctx, input }) => {
+      return callProcedure(() => setBookerAvatar(ctx.db, ctx.userId, input.mediaId))
     }),
 
   /** Records a pending request. Reviews and approvals are handled separately. */

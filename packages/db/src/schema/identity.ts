@@ -17,6 +17,11 @@ export const users = pgTable(
     status: userStatus("status").notNull().default("active"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     lastActiveAt: timestamptz("last_active_at"),
+    /**
+     * The side of Castly this person last used (talent or booker), so a new device opens there.
+     * Null until they first choose one. Never admin: that is granted, not a side one switches to.
+     */
+    lastActiveMode: userMode("last_active_mode"),
   },
   (table) => [
     uniqueIndex("users_phone_uidx").on(table.phone),

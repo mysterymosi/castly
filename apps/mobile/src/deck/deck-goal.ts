@@ -6,7 +6,7 @@ import { persistentKv } from "@/media/persistent-kv"
 export const DECK_GOAL_CHOICES = [5, 10, 20] as const
 
 /**
- * How many talents the booker wants to shortlist per deck session: set in Account, applied to
+ * How many talents the booker wants to shortlist per deck session: set in Settings, applied to
  * every session the deck opens (`deck.start`'s `goalCount`) and to the open one when it changes.
  * A device setting, persisted, like data saver.
  */

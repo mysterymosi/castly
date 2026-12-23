@@ -1,50 +1,14 @@
 import { useState } from "react"
-import { Pressable, Switch, View } from "react-native"
+import { Pressable, View } from "react-native"
 
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
-import { useTokens } from "@/hooks/use-tokens"
-import { haptics } from "@/lib/haptics"
-import {
-  setDataSaver,
-  useDataSaver,
-  useOfferDataSaver,
-} from "@/media/data-saver"
-
-/** The data-saver row in deck settings (TECH_SPEC §10.3). */
-export function DataSaverSetting() {
-  const on = useDataSaver()
-  const { color } = useTokens()
-  return (
-    <View className="flex-row items-center gap-4">
-      <View className="rounded-pill bg-surfaceMuted h-11 w-11 items-center justify-center">
-        <Icon name="data-saver" size={18} />
-      </View>
-      <View className="flex-1 gap-0.5">
-        <Text variant="body-strong">Data saver</Text>
-        <Text variant="footnote" tone="muted">
-          Showreels load at low quality, only when you tap play
-        </Text>
-      </View>
-      <Switch
-        testID="data-saver-switch"
-        accessibilityLabel="Data saver"
-        value={on}
-        onValueChange={(next) => {
-          haptics.selection()
-          setDataSaver(next)
-        }}
-        trackColor={{ true: color.positive, false: color.surfaceMuted }}
-        ios_backgroundColor={color.surfaceMuted}
-      />
-    </View>
-  )
-}
+import { setDataSaver, useOfferDataSaver } from "@/media/data-saver"
 
 /**
  * Offered when the connection is metered or slow and data-saver is off. Dismissed for the
- * session; the setting stays in deck settings.
+ * session; the setting stays in Settings.
  */
 export function DataSaverOffer() {
   const offer = useOfferDataSaver()

@@ -1,31 +1,11 @@
-import { useEffect } from "react"
-import { ActivityIndicator, View } from "react-native"
-import {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from "react-native-reanimated"
+import { View } from "react-native"
 
-import { AnimatedView } from "@/components/ui/animated"
 import { Button } from "@/components/ui/button"
 import { Icon, type IconName } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
-import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
 
-export function LoadingState({ label = "Loading" }: { label?: string }) {
-  const { color } = useTokens()
-  return (
-    <View className="flex-1 items-center justify-center gap-3 p-6" accessibilityLabel={label}>
-      <ActivityIndicator color={color.text} />
-      <Text variant="footnote" tone="muted">
-        {label}
-      </Text>
-    </View>
-  )
-}
+export { LoadingState, Skeleton } from "@/components/ui/skeleton"
 
 export function EmptyState({
   icon,
@@ -103,17 +83,4 @@ export function InlineError({ message, className }: { message: string; className
       </Text>
     </View>
   )
-}
-
-export function Skeleton({ className }: { className?: string }) {
-  const reduceMotion = useReducedMotion()
-  const opacity = useSharedValue(0.55)
-
-  useEffect(() => {
-    if (reduceMotion) return
-    opacity.value = withRepeat(withTiming(1, { duration: 700 }), -1, true)
-  }, [opacity, reduceMotion])
-
-  const style = useAnimatedStyle(() => ({ opacity: opacity.value }))
-  return <AnimatedView className={cn("rounded-lg bg-surfaceMuted", className)} style={style} />
 }

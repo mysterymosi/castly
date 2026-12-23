@@ -10,33 +10,41 @@ import { AnimatedView } from "@/components/ui/animated"
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
 import { Screen } from "@/components/ui/screen"
-import {
-  EmptyState,
-  ErrorState,
-  InlineError,
-  Skeleton,
-} from "@/components/ui/states"
+import { Skeleton, SkeletonHandoff, SkeletonLine } from "@/components/ui/skeleton"
+import { EmptyState, ErrorState, InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { markPreviewRequested } from "@/lib/measure"
+import { ModeTitle } from "@/mode/mode-title"
+import { SettingsButton } from "@/settings/settings-button"
 import { studioApi } from "@/studio/api"
-import {
-  HubRows,
-  PreviewButton,
-  ProgressCard,
-  StudioCover,
-  StudioTitle,
-} from "@/studio/hub"
+import { HubRows, PreviewButton, ProgressCard, StudioCover } from "@/studio/hub"
 import { useStudio } from "@/studio/studio-provider"
 import { queryClient, trpcQuery } from "@/trpc/query-client"
 
 function HubSkeleton() {
   return (
-    <View className="gap-4 pt-4" accessibilityLabel="Loading studio">
-      <Skeleton className="h-10 w-40" />
-      <Skeleton className="h-28 w-full rounded-xl" />
-      <Skeleton className="h-48 w-full rounded-xl" />
-      <Skeleton className="h-16 w-full rounded-xl" />
-      <Skeleton className="h-16 w-full rounded-xl" />
+    <View className="gap-4 px-5">
+      <Skeleton style={{ height: 190 }} className="w-full" />
+      <View
+        className="border-border bg-surface border"
+        style={{ paddingVertical: 14, paddingHorizontal: 16, gap: 10 }}
+      >
+        <SkeletonLine lineHeight={18} width="58%" />
+        <Skeleton style={{ height: 6 }} className="w-full" />
+        <SkeletonLine lineHeight={18} width="80%" />
+      </View>
+      <View className="border-text border-t">
+        {(["24%", "34%", "28%", "22%", "30%"] as const).map((width) => (
+          <View
+            key={width}
+            className="border-border justify-center border-b"
+            style={{ minHeight: 59 }}
+          >
+            <SkeletonLine lineHeight={19} width={width} />
+            <SkeletonLine lineHeight={16} width="52%" />
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
@@ -61,7 +69,11 @@ function EnableTalent() {
   }
 
   return (
-    <Screen edges={["top"]} contentClassName="justify-center">
+    <Screen
+      edges={["top"]}
+      header={<StudioHeader />}
+      contentClassName="justify-center"
+    >
       <EmptyState
         icon="star"
         title="Turn on talent mode"
@@ -75,6 +87,32 @@ function EnableTalent() {
       />
       {error ? <InlineError message={error} className="mx-6 mt-4" /> : null}
     </Screen>
+  )
+}
+
+/**
+ * The tab's header: the title (which switches mode), then Preview once there's a card to preview,
+ * and the gear for Settings.
+ */
+function StudioHeader({ preview = false }: { preview?: boolean }) {
+  return (
+    <View
+      className="flex-row items-end justify-between gap-3"
+      style={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: 12 }}
+    >
+      <ModeTitle title="Studio" />
+      <View className="flex-row items-center gap-2">
+        {preview ? (
+          <PreviewButton
+            onPress={() => {
+              markPreviewRequested()
+              router.push("/studio/preview")
+            }}
+          />
+        ) : null}
+        <SettingsButton />
+      </View>
+    </View>
   )
 }
 
@@ -112,12 +150,12 @@ export default function StudioHub() {
 
   if (!me?.modes.includes("talent")) return <EnableTalent />
 
-  const { state, loading, loadError, actionError, pending, reload, run } =
+  const { state, loadError, actionError, pending, reload, run } =
     studio
 
   if (!state && loadError) {
     return (
-      <Screen edges={["top"]}>
+      <Screen edges={["top"]} header={<StudioHeader />}>
         <ErrorState message={loadError} onRetry={reload} />
       </Screen>
     )
@@ -132,49 +170,38 @@ export default function StudioHub() {
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 32 }}
       >
-        <View
-          className="flex-row items-center justify-between"
-          style={{ paddingTop: 18, paddingHorizontal: 20, paddingBottom: 12 }}
-        >
-          <StudioTitle />
-          {quickStartDone ? (
-            <PreviewButton
-              onPress={() => {
-                markPreviewRequested()
-                router.push("/studio/preview")
-              }}
-            />
-          ) : null}
-        </View>
+        <StudioHeader preview={quickStartDone} />
 
-        {!state || (loading && !state) ? (
-          <View className="px-5">
-            <HubSkeleton />
-          </View>
-        ) : !quickStartDone ? (
-          <View className="px-5">
-            <QuickStartPrompt />
-          </View>
-        ) : (
-          <AnimatedView entering={FadeIn.duration(220)}>
-            {actionError ? (
-              <InlineError message={actionError} className="mx-5 mb-4" />
-            ) : null}
-            <StudioCover state={state} />
-            <ProgressCard
-              state={state}
-              publishing={pending === "publish"}
-              onPublish={() =>
-                void run(
-                  "publish",
-                  () => studioApi.publish(),
-                  "Could not publish"
-                )
-              }
-            />
-            <HubRows state={state} />
-          </AnimatedView>
-        )}
+        <SkeletonHandoff
+          loading={!state}
+          label="Loading studio"
+          skeleton={<HubSkeleton />}
+        >
+          {!state ? null : !quickStartDone ? (
+            <View className="px-5">
+              <QuickStartPrompt />
+            </View>
+          ) : (
+            <>
+              {actionError ? (
+                <InlineError message={actionError} className="mx-5 mb-4" />
+              ) : null}
+              <StudioCover state={state} />
+              <ProgressCard
+                state={state}
+                publishing={pending === "publish"}
+                onPublish={() =>
+                  void run(
+                    "publish",
+                    () => studioApi.publish(),
+                    "Could not publish"
+                  )
+                }
+              />
+              <HubRows state={state} />
+            </>
+          )}
+        </SkeletonHandoff>
       </ScrollView>
     </View>
   )

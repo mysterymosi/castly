@@ -89,6 +89,55 @@ function RootNavigator() {
             }}
           />
           <Stack.Screen
+            name="mode"
+            options={{
+              presentation: "formSheet",
+              sheetGrabberVisible: true,
+              sheetAllowedDetents: "fitToContents",
+              sheetCornerRadius: 24,
+              contentStyle: { backgroundColor: color.bg },
+            }}
+          />
+          <Stack.Screen
+            name="settings"
+            options={{
+              presentation: "formSheet",
+              sheetGrabberVisible: true,
+              sheetAllowedDetents: [0.85, 1],
+              sheetCornerRadius: 24,
+              sheetExpandsWhenScrolledToEdge: true,
+              contentStyle: { backgroundColor: color.bg },
+            }}
+          />
+          <Stack.Screen
+            name="choice/[setting]"
+            options={{
+              presentation: "formSheet",
+              sheetGrabberVisible: true,
+              sheetAllowedDetents: "fitToContents",
+              sheetCornerRadius: 24,
+              contentStyle: { backgroundColor: color.bg },
+            }}
+          />
+          <Stack.Screen
+            name="booker-profile/[field]"
+            options={{
+              presentation: "formSheet",
+              sheetGrabberVisible: true,
+              sheetAllowedDetents: "fitToContents",
+              sheetCornerRadius: 24,
+              contentStyle: { backgroundColor: color.bg },
+            }}
+          />
+          <Stack.Screen
+            name="booker-photo"
+            options={{
+              presentation: "fullScreenModal",
+              animation: "slide_from_bottom",
+              gestureEnabled: false,
+            }}
+          />
+          <Stack.Screen
             name="booker-setup"
             options={{
               presentation: "fullScreenModal",

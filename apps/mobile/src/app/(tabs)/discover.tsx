@@ -18,7 +18,8 @@ import { Logo } from "@/components/brand/logo"
 import { Button } from "@/components/ui/button"
 import { VerificationSheet } from "@/booker/verification-sheet"
 import { Screen } from "@/components/ui/screen"
-import { ErrorState, LoadingState } from "@/components/ui/states"
+import { Skeleton, SkeletonGroup, SkeletonHandoff } from "@/components/ui/skeleton"
+import { ErrorState } from "@/components/ui/states"
 import { DataSaverOffer } from "@/deck/data-saver-controls"
 import { cardId } from "@/deck/deck-card"
 import { DeckProgress, FiltersButton, RoleChip, UndoButton } from "@/deck/deck-controls"
@@ -47,6 +48,30 @@ const NO_FILTERS: TalentFilters = {}
  * `deck.next`. Opened from a role (`?roleId=&roleName=`), it casts for that role: right-swipes
  * land on the role's shortlist. Without one, they land on Saved talent.
  */
+/** The deck before its first card: the real header row's sizes, then one card-sized frame. */
+function DiscoverSkeleton() {
+  const insets = useSafeAreaInsets()
+  return (
+    <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <SkeletonGroup label="Loading talent" className="flex-1">
+        <View style={{ paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}>
+          <View className="flex-row items-center justify-between">
+            <Logo variant="lockup" size={24} />
+            <View className="flex-row" style={{ gap: 8 }}>
+              <Skeleton className="h-11 w-11 rounded-pill" />
+              <Skeleton className="h-11 w-11 rounded-pill" />
+            </View>
+          </View>
+          <Skeleton style={{ height: 3 }} className="w-full" />
+        </View>
+        <View style={{ flex: 1, marginHorizontal: 20, marginBottom: 12 }}>
+          <Skeleton className="flex-1" />
+        </View>
+      </SkeletonGroup>
+    </DarkScope>
+  )
+}
+
 export default function DiscoverScreen() {
   const { me } = useSession()
   const params = useLocalSearchParams<{ roleId?: string; roleName?: string; projectName?: string }>()
@@ -176,7 +201,7 @@ export default function DiscoverScreen() {
     }
   }
 
-  // The goal is set in Account. A session opens with it; one already open follows a change.
+  // The goal is set in Settings. A session opens with it; one already open follows a change.
   const goalPreference = useDeckGoal()
   const sessionGoal = deck.goal?.target
   const { setGoal } = deck
@@ -223,7 +248,7 @@ export default function DiscoverScreen() {
       </Screen>
     )
   }
-  if (!deck.cards || !deck.goal) return <LoadingState label="Loading talent" />
+  if (!deck.cards || !deck.goal) return <SkeletonHandoff loading fill skeleton={<DiscoverSkeleton />} />
   const goal = deck.goal
 
   const filterCount = Object.keys(filters).length
@@ -242,67 +267,69 @@ export default function DiscoverScreen() {
   // card, which carries the decision buttons at the end of its portfolio. It all sits in a
   // `DarkScope`, the projection room; the sheets stay outside it, in the app's own scheme.
   return (
-    <View className="flex-1">
-    {/* Inside native tabs the bottom inset includes the tab bar, which floats over the screen on
-        iOS 26: the card stops above it. */}
-    <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
-      <View
-        // Above the deck's cards, which carry their own zIndex, so a card swiped up passes under it.
-        style={{ zIndex: 10, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}
-        className="bg-bg"
-      >
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Logo variant="lockup" size={24} />
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <UndoButton
-              undosLeft={deck.undosLeft}
-              disabled={!deck.canUndo || undoing || interestPending}
-              onPress={() => void undo()}
-            />
-            <FiltersButton
-              count={filterCount}
-              disabled={undoing || interestPending}
-              onPress={() => setFiltersOpen(true)}
-            />
+    <SkeletonHandoff loading={false} fill>
+      <View className="flex-1">
+      {/* Inside native tabs the bottom inset includes the tab bar, which floats over the screen on
+          iOS 26: the card stops above it. */}
+      <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+        <View
+          // Above the deck's cards, which carry their own zIndex, so a card swiped up passes under it.
+          style={{ zIndex: 10, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}
+          className="bg-bg"
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Logo variant="lockup" size={24} />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <UndoButton
+                undosLeft={deck.undosLeft}
+                disabled={!deck.canUndo || undoing || interestPending}
+                onPress={() => void undo()}
+              />
+              <FiltersButton
+                count={filterCount}
+                disabled={undoing || interestPending}
+                onPress={() => setFiltersOpen(true)}
+              />
+            </View>
           </View>
+          {progress ? <DeckProgress {...progress} /> : <View style={{ height: 3 }} />}
+          {roleTitle ? (
+            <RoleChip
+              title={roleTitle}
+              onClear={() => router.setParams({ roleId: "", roleName: "", projectName: "" })}
+            />
+          ) : null}
         </View>
-        {progress ? <DeckProgress {...progress} /> : <View style={{ height: 3 }} />}
-        {roleTitle ? (
-          <RoleChip
-            title={roleTitle}
-            onClear={() => router.setParams({ roleId: "", roleName: "", projectName: "" })}
+        <DataSaverOffer />
+        <View style={{ flex: 1, marginHorizontal: 20, marginBottom: 12 }}>
+          <SwipeDeck
+            key={deck.sessionId}
+            ref={deckRef}
+            cards={deck.cards}
+            exhausted={deck.exhausted}
+            loadMoreError={
+              deck.loadMoreError
+                ? errorMessage(deck.loadMoreError, "Could not load more talent")
+                : null
+            }
+            onNearEnd={deck.loadMore}
+            onDecision={onDecision}
+            interestAllowed={interestAllowed}
+            onInterestBlocked={promptVerification}
+            onShare={onShare}
+            onTopChange={onTopChange}
+            onRestart={deck.restart}
+            insets={{ top: 0, bottom: 0 }}
           />
-        ) : null}
-      </View>
-      <DataSaverOffer />
-      <View style={{ flex: 1, marginHorizontal: 20, marginBottom: 12 }}>
-        <SwipeDeck
-          key={deck.sessionId}
-          ref={deckRef}
-          cards={deck.cards}
-          exhausted={deck.exhausted}
-          loadMoreError={
-            deck.loadMoreError
-              ? errorMessage(deck.loadMoreError, "Could not load more talent")
-              : null
-          }
-          onNearEnd={deck.loadMore}
-          onDecision={onDecision}
-          interestAllowed={interestAllowed}
-          onInterestBlocked={promptVerification}
-          onShare={onShare}
-          onTopChange={onTopChange}
-          onRestart={deck.restart}
-          insets={{ top: 0, bottom: 0 }}
+        </View>
+      </DarkScope>
+        <VerificationSheet
+          open={verificationOpen}
+          onClose={() => setVerificationOpen(false)}
+          profile={profile}
         />
+        {filterPanel}
       </View>
-    </DarkScope>
-      <VerificationSheet
-        open={verificationOpen}
-        onClose={() => setVerificationOpen(false)}
-        profile={profile}
-      />
-      {filterPanel}
-    </View>
+    </SkeletonHandoff>
   )
 }

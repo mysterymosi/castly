@@ -15,6 +15,7 @@ export const incomingInterestSchema = z.object({
   booker: z.object({
     vertical: bookerVerticalSchema,
     companyName: z.string().nullable(),
+    avatarUrl: z.string().nullable(),
     verificationTier: verificationTierSchema,
   }),
   /** Set when the swipe carried a role; the project is the context the talent reads first. */

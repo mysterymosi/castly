@@ -1,5 +1,6 @@
 import { shadow, type ColorRole } from "@workspace/ui-tokens"
 
+import { GlassFill } from "@/components/ui/glass"
 import { Icon, type IconName } from "@/components/ui/icon"
 import {
   PressableScale,
@@ -11,11 +12,15 @@ const variants = {
   surface: { container: "bg-surface border border-border", tone: "text" },
   /** Borderless surface: pairs with the squircle's shadow. */
   raised: { container: "bg-surface", tone: "text" },
-  /** Over a photo: a dark, see-through pane. */
-  glass: { container: "bg-bg/45 border border-text/15", tone: "text" },
+  /** A pane of glass: the page's neutral control, over a photo or a flat page. */
+  glass: { container: "bg-transparent border border-text/20", tone: "text" },
   muted: { container: "bg-surfaceMuted", tone: "text" },
   accent: { container: "bg-accent", tone: "onAccent" },
+  /** Ink: the screen's one primary control, e.g. "New project". */
+  inverse: { container: "bg-inverse", tone: "onInverse" },
   ghost: { container: "bg-transparent", tone: "text" },
+  /** The icon-only twin of the `secondary` Button, for a row of them. */
+  outline: { container: "bg-transparent border border-text/20", tone: "text" },
 } as const satisfies Record<string, { container: string; tone: ColorRole }>
 
 type IconButtonProps = Omit<
@@ -58,10 +63,11 @@ export function IconButton({
         width: size,
         height: size,
         boxShadow:
-          shape === "squircle" && variant !== "glass" ? shadow.card : undefined,
+          shape === "squircle" && variant !== "glass" && variant !== "outline" ? shadow.card : undefined,
       }}
       {...rest}
     >
+      {variant === "outline" || variant === "glass" ? <GlassFill radius={shape === "circle" ? 999 : 16} enabled={!disabled} /> : null}
       <Icon name={icon} size={Math.round(size * 0.45)} tone={v.tone} />
     </PressableScale>
   )

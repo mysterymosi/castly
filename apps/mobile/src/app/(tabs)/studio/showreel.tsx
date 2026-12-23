@@ -6,7 +6,7 @@ import { useStudio } from "@/studio/studio-provider"
 /** The one showreel video. Uploads keep going if the talent leaves the screen. */
 export default function ShowreelScreen() {
   const { state } = useStudio()
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
   return (
     <EditorScreen title="Showreel" intro="One video of your best work. Bookers who filter for a showreel can then find you.">
       <ShowreelField state={state} />

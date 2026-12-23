@@ -303,3 +303,8 @@ export function toMediaStatus(row: typeof schema.mediaAssets.$inferSelect): Medi
     variants,
   }
 }
+
+/** A small square of a joined image; null when there is none, or it isn't ready to show. */
+export function imageThumbUrl(row: typeof schema.mediaAssets.$inferSelect | null): string | null {
+  return row ? (toMediaStatus(row).variants?.thumb ?? null) : null
+}

@@ -9,6 +9,7 @@ import type {
 import { and, asc, eq, exists, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
+import { imageThumbUrl } from "../media/service.js"
 import { BookerError } from "./errors.js"
 import { activeProfessionalApproval, effectiveBookerTier, pendingProfessionalRequest } from "./verification.js"
 
@@ -34,6 +35,7 @@ async function loadProfile(db: Db, userId: string) {
     .select({
       profile: schema.bookerProfiles,
       cityName: schema.cities.name,
+      avatar: schema.mediaAssets,
       verificationTier: effectiveBookerTier(db),
       professionalVerificationPending: exists(db
         .select({ id: schema.verifications.id })
@@ -43,6 +45,7 @@ async function loadProfile(db: Db, userId: string) {
     })
     .from(schema.bookerProfiles)
     .leftJoin(schema.cities, eq(schema.bookerProfiles.cityId, schema.cities.id))
+    .leftJoin(schema.mediaAssets, eq(schema.mediaAssets.id, schema.bookerProfiles.avatarMediaId))
     .where(eq(schema.bookerProfiles.userId, userId))
     .limit(1)
   if (!row) return null
@@ -51,6 +54,7 @@ async function loadProfile(db: Db, userId: string) {
     userId: profile.userId,
     vertical: profile.vertical,
     companyName: profile.companyName,
+    avatarUrl: imageThumbUrl(row.avatar),
     cityId: profile.cityId,
     cityName: row.cityName,
     typicalProjectTypes: profile.typicalProjectTypes,

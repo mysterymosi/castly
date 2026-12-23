@@ -9,6 +9,7 @@ export type BookerErrorCode =
   | "not_on_shortlist"
   | "work_email_unavailable"
   | "verification_already_pending"
+  | "invalid_avatar"
 
 export class BookerError extends Error {
   readonly code: BookerErrorCode

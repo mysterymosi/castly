@@ -19,12 +19,15 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { errorMessage } from "@/auth/session-provider"
 import { Button } from "@/components/ui/button"
 import { Icon, type IconName } from "@/components/ui/icon"
-import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
+import { SkeletonHandoff, SkeletonLine } from "@/components/ui/skeleton"
+import { ErrorState, InlineError } from "@/components/ui/states"
+import { SwitchTrack } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
 import { TextField } from "@/components/ui/text-field"
 import { SavedFilters } from "@/deck/saved-filters"
 import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
+import { haptics } from "@/lib/haptics"
 import { DarkScope } from "@/theme/dark-scope"
 import { displayLine } from "@/theme/display-line"
 import { trpcQuery } from "@/trpc/query-client"
@@ -192,39 +195,24 @@ function SwitchRow({ label, value, onChange }: {
   onChange: (value: boolean) => void
 }) {
   const { color } = useTokens()
+  const [pressed, setPressed] = useState(false)
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
       accessibilityState={{ checked: value }}
-      onPress={() => onChange(!value)}
+      aria-checked={value}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      onPress={() => {
+        haptics.selection()
+        onChange(!value)
+      }}
       className="border-border flex-row items-center justify-between border-b"
       style={{ minHeight: 57, gap: 16 }} // the canvas row is 56 plus its border, unlike the 56 border-box FilterRow
     >
       <RNText maxFontSizeMultiplier={1.4} style={[rowLabel, { color: color.text, flexShrink: 1 }]}>{label}</RNText>
-      {/* Design: 52 × 32, 3pt in; on is Celluloid with an ink knob at the right. */}
-      <View
-        style={{
-          width: 52,
-          height: 32,
-          borderRadius: 999,
-          padding: 3,
-          flexDirection: "row",
-          justifyContent: value ? "flex-end" : "flex-start",
-          backgroundColor: value ? color.text : color.surfaceMuted,
-          borderWidth: value ? 0 : 1,
-          borderColor: color.borderStrong,
-        }}
-      >
-        <View
-          style={{
-            width: value ? 26 : 24,
-            height: value ? 26 : 24,
-            borderRadius: 13,
-            backgroundColor: value ? color.bg : color.textMuted,
-          }}
-        />
-      </View>
+      <SwitchTrack value={value} pressed={pressed} tone="inverse" />
     </Pressable>
   )
 }
@@ -279,6 +267,29 @@ function KeywordField({ value, error, onChangeText }: {
           Names, bios and credits. “Quotes” for a phrase, -word to exclude.
         </RNText>
       )}
+    </View>
+  )
+}
+
+/** The keyword field, then the filter rows, before their options load. */
+function FiltersSkeleton() {
+  return (
+    <View style={{ gap: 16 }}>
+      <View style={{ gap: 6 }}>
+        <SkeletonLine lineHeight={16} width="26%" />
+        <View className="border-border bg-surface" style={{ height: 50, borderRadius: 10, borderWidth: 1.5 }} />
+        <SkeletonLine lineHeight={15} width="84%" />
+      </View>
+      <View className="border-border border-t">
+        {(["22%", "30%", "18%", "26%", "34%", "24%"] as const).map((width) => (
+          <View key={width} className="border-border flex-row items-center border-b" style={{ height: 56, gap: 16 }}>
+            <View className="flex-1">
+              <SkeletonLine lineHeight={18} width={width} />
+            </View>
+            <SkeletonLine lineHeight={17} width={56} />
+          </View>
+        ))}
+      </View>
     </View>
   )
 }
@@ -681,39 +692,45 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
                   </Text> : null}
                 </View>
               ) : null}
-              {catalog ? (
-                tab === "Basic" ? (
-                  <>
-                    <KeywordField value={draft.query ?? ""} error={queryError}
-                      onChangeText={(query) => setDraft((current) => ({ ...current, query }))} />
-                    <View className="border-border border-t">
-                      {basicEditors.slice(0, 5).map(row)}
-                      <SwitchRow label="ID verified only" value={draft.idVerified ?? false}
-                        onChange={(on) => setDraft((current) => ({ ...current, idVerified: on ? true : undefined }))} />
-                      <SwitchRow label={cityId ? "Include talent who travel" : "Willing to travel"}
-                        value={draft.willingToTravel ?? false}
-                        onChange={(on) => setDraft((current) => ({ ...current, willingToTravel: on ? true : undefined }))} />
-                      {basicEditors.slice(5).map(row)}
-                      {row(savedEditor)}
-                    </View>
-                    {!catalog.sensitiveAllowed ? <SensitiveNote /> : null}
-                  </>
-                ) : (
-                  <>
-                    <Section title="On-camera">{onCamera.map(row)}</Section>
-                    <Section title="Crew">{crew.map(row)}</Section>
-                    {catalog.sensitiveAllowed ? (
-                      sensitive.length > 0 ? <Section title="Sensitive attributes">
-                        <Text variant="footnote" tone="muted" className="pb-2">These preferences affect the order of your role’s deck. Castly logs their use.</Text>
-                        {sensitive.map(row)}
-                      </Section> : null
-                    ) : <SensitiveNote />}
-                  </>
-                )
-              ) : options.isError || options.fetchStatus === "paused" ? (
+              {!catalog && (options.isError || options.fetchStatus === "paused") ? (
                 <ErrorState message={errorMessage(options.error, "Connect to load filter options")}
                   onRetry={() => void options.refetch()} />
-              ) : <LoadingState label="Loading filters" />}
+              ) : (
+                <SkeletonHandoff loading={!catalog} label="Loading filters" skeleton={<FiltersSkeleton />}>
+                  <View style={{ gap: 16 }}>
+                    {catalog ? (
+                      tab === "Basic" ? (
+                        <>
+                          <KeywordField value={draft.query ?? ""} error={queryError}
+                            onChangeText={(query) => setDraft((current) => ({ ...current, query }))} />
+                          <View className="border-border border-t">
+                            {basicEditors.slice(0, 5).map(row)}
+                            <SwitchRow label="ID verified only" value={draft.idVerified ?? false}
+                              onChange={(on) => setDraft((current) => ({ ...current, idVerified: on ? true : undefined }))} />
+                            <SwitchRow label={cityId ? "Include talent who travel" : "Willing to travel"}
+                              value={draft.willingToTravel ?? false}
+                              onChange={(on) => setDraft((current) => ({ ...current, willingToTravel: on ? true : undefined }))} />
+                            {basicEditors.slice(5).map(row)}
+                            {row(savedEditor)}
+                          </View>
+                          {!catalog.sensitiveAllowed ? <SensitiveNote /> : null}
+                        </>
+                      ) : (
+                        <>
+                          <Section title="On-camera">{onCamera.map(row)}</Section>
+                          <Section title="Crew">{crew.map(row)}</Section>
+                          {catalog.sensitiveAllowed ? (
+                            sensitive.length > 0 ? <Section title="Sensitive attributes">
+                              <Text variant="footnote" tone="muted" className="pb-2">These preferences affect the order of your role’s deck. Castly logs their use.</Text>
+                              {sensitive.map(row)}
+                            </Section> : null
+                          ) : <SensitiveNote />}
+                        </>
+                      )
+                    ) : null}
+                  </View>
+                </SkeletonHandoff>
+              )}
             </PanelBody>
           </View>
           <FilterSheet editor={editor} onClose={() => setEditorId(null)} />

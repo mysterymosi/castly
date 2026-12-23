@@ -16,7 +16,7 @@ import type {
   updateProjectInput,
   updateRoleInput,
 } from "@workspace/schema"
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm"
+import { and, asc, count, desc, eq, inArray, min, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { requirementShapeError } from "../taxonomy/requirement-shape.js"
@@ -25,13 +25,24 @@ import { ProjectError } from "./errors.js"
 type ProjectRow = typeof schema.projects.$inferSelect
 type RoleFields = Omit<z.output<typeof createRoleInput>, "projectId">
 
-function toSummary(row: ProjectRow, roleCount: number): ProjectSummary {
+type ProjectStats = {
+  roleCount: number
+  shortlistedCount: number
+  matchCount: number
+  shootStartsOn: string | null
+}
+
+type RoleStats = { shortlistId: string | null; shortlistedCount: number; matchCount: number }
+
+const NO_ROLE_STATS: RoleStats = { shortlistId: null, shortlistedCount: 0, matchCount: 0 }
+
+function toSummary(row: ProjectRow, stats: ProjectStats): ProjectSummary {
   return {
     id: row.id,
     name: row.name,
     type: row.type,
     status: row.status,
-    roleCount,
+    ...stats,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }
@@ -54,13 +65,81 @@ function assertEditable(project: ProjectRow) {
   }
 }
 
-async function loadRoles(db: Db, projectId: string): Promise<Role[]> {
+/**
+ * Per role: the booker's shortlist for it, how many talents are on it, and how many mutual
+ * interests it has. Three grouped queries, whatever the number of roles.
+ */
+async function roleStats(db: Db, bookerId: string, roleIds: string[]): Promise<Map<string, RoleStats>> {
+  const stats = new Map<string, RoleStats>(roleIds.map((id) => [id, { ...NO_ROLE_STATS }]))
+  if (roleIds.length === 0) return stats
+  const [lists, matches] = await Promise.all([
+    db
+      .select({
+        roleId: schema.shortlists.roleId,
+        shortlistId: schema.shortlists.id,
+        entries: sql<number>`(select count(*)::int from ${schema.shortlistEntries} e where e.shortlist_id = ${schema.shortlists.id})`,
+      })
+      .from(schema.shortlists)
+      .where(and(eq(schema.shortlists.bookerId, bookerId), inArray(schema.shortlists.roleId, roleIds))),
+    db
+      .select({ roleId: schema.matches.roleId, matches: count() })
+      .from(schema.matches)
+      .where(and(eq(schema.matches.bookerId, bookerId), inArray(schema.matches.roleId, roleIds)))
+      .groupBy(schema.matches.roleId),
+  ])
+  for (const list of lists) {
+    const role = stats.get(list.roleId!)
+    if (role) Object.assign(role, { shortlistId: list.shortlistId, shortlistedCount: list.entries })
+  }
+  for (const row of matches) {
+    const role = stats.get(row.roleId!)
+    if (role) role.matchCount = row.matches
+  }
+  return stats
+}
+
+/**
+ * Per project: distinct talents shortlisted across its roles, and its mutual interests.
+ */
+async function projectStats(db: Db, bookerId: string, projectIds: string[]) {
+  const stats = new Map<string, { shortlistedCount: number; matchCount: number }>(
+    projectIds.map((id) => [id, { shortlistedCount: 0, matchCount: 0 }]),
+  )
+  if (projectIds.length === 0) return stats
+  const [shortlisted, matches] = await Promise.all([
+    db
+      .select({
+        projectId: schema.roles.projectId,
+        talents: sql<number>`count(distinct ${schema.shortlistEntries.talentId})::int`,
+      })
+      .from(schema.roles)
+      .innerJoin(
+        schema.shortlists,
+        and(eq(schema.shortlists.roleId, schema.roles.id), eq(schema.shortlists.bookerId, bookerId)),
+      )
+      .innerJoin(schema.shortlistEntries, eq(schema.shortlistEntries.shortlistId, schema.shortlists.id))
+      .where(inArray(schema.roles.projectId, projectIds))
+      .groupBy(schema.roles.projectId),
+    db
+      .select({ projectId: schema.roles.projectId, matches: count() })
+      .from(schema.matches)
+      .innerJoin(schema.roles, eq(schema.matches.roleId, schema.roles.id))
+      .where(and(eq(schema.matches.bookerId, bookerId), inArray(schema.roles.projectId, projectIds)))
+      .groupBy(schema.roles.projectId),
+  ])
+  for (const row of shortlisted) stats.get(row.projectId)!.shortlistedCount = row.talents
+  for (const row of matches) stats.get(row.projectId)!.matchCount = row.matches
+  return stats
+}
+
+async function loadRoles(db: Db, bookerId: string, projectId: string): Promise<Role[]> {
   const rows = await db
     .select({ role: schema.roles, categoryName: schema.categories.name })
     .from(schema.roles)
     .leftJoin(schema.categories, eq(schema.roles.categoryId, schema.categories.id))
     .where(eq(schema.roles.projectId, projectId))
     .orderBy(asc(schema.roles.createdAt))
+  const stats = await roleStats(db, bookerId, rows.map((r) => r.role.id))
   return rows.map(({ role, categoryName }) => ({
     id: role.id,
     projectId: role.projectId,
@@ -75,24 +154,39 @@ async function loadRoles(db: Db, projectId: string): Promise<Role[]> {
     rateCurrency: role.rateCurrency,
     requirements: role.requirements as RoleRequirements,
     isPublished: role.isPublished,
+    ...(stats.get(role.id) ?? NO_ROLE_STATS),
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
   }))
 }
 
 async function detail(db: Db, project: ProjectRow): Promise<ProjectDetail> {
-  const roles = await loadRoles(db, project.id)
-  return { ...toSummary(project, roles.length), roles }
+  const [roles, stats] = await Promise.all([
+    loadRoles(db, project.bookerId, project.id),
+    projectStats(db, project.bookerId, [project.id]),
+  ])
+  const starts = roles.map((r) => r.shootStartsOn).filter((d): d is string => d !== null).sort()
+  return {
+    ...toSummary(project, { roleCount: roles.length, shootStartsOn: starts[0] ?? null, ...stats.get(project.id)! }),
+    roles,
+  }
 }
 
-/** Active projects by default, newest first, with how many roles each has. */
+/**
+ * Active projects by default, newest first, with how many roles each has, the earliest shoot,
+ * and the shortlist and match counts across its roles.
+ */
 export async function listProjects(
   db: Db,
   bookerId: string,
   includeArchived: boolean,
 ): Promise<ProjectSummary[]> {
   const rows = await db
-    .select({ project: schema.projects, roleCount: count(schema.roles.id) })
+    .select({
+      project: schema.projects,
+      roleCount: count(schema.roles.id),
+      shootStartsOn: min(schema.roles.shootStartsOn),
+    })
     .from(schema.projects)
     .leftJoin(schema.roles, eq(schema.roles.projectId, schema.projects.id))
     .where(
@@ -103,7 +197,10 @@ export async function listProjects(
     )
     .groupBy(schema.projects.id)
     .orderBy(desc(schema.projects.createdAt))
-  return rows.map((row) => toSummary(row.project, row.roleCount))
+  const stats = await projectStats(db, bookerId, rows.map((r) => r.project.id))
+  return rows.map((row) =>
+    toSummary(row.project, { roleCount: row.roleCount, shootStartsOn: row.shootStartsOn, ...stats.get(row.project.id)! }),
+  )
 }
 
 export async function getProject(db: Db, bookerId: string, projectId: string) {
