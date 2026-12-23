@@ -1,27 +1,39 @@
+/**
+ * Castly brand palette ("Seen properly"): a screening room. Projector and Celluloid carry the
+ * interface, Safelight is the one light in the room and means "act here". Positive and danger are
+ * functional signals only, never decoration.
+ */
 export const palette = {
-  ink: "#0E0F13",
-  inkSurface: "#17181D",
-  inkSurfaceMuted: "#22242B",
-  inkBorder: "#2A2C33",
-  inkBorderStrong: "#6B6F79",
-  ivory: "#F7F3EC",
+  /** Projector: text on light, the dark ground. */
+  projector: "#0D0D0F",
+  projectorSurface: "#17171A",
+  projectorSurfaceMuted: "#222226",
+  projectorBorder: "#2E2E34",
+  projectorBorderStrong: "#6E6E77",
+  /** Celluloid: the light ground. */
+  celluloid: "#F2F1EE",
   paper: "#FFFFFF",
-  sand: "#EFE9DF",
-  sandBorder: "#E3DCCF",
-  sandBorderStrong: "#8C857A",
-  /** Light mode's neutrals (Bumble's): white page and cards, grey chips, hairline dividers. */
-  mist: "#F3F3F3",
-  mistBorder: "#E4E4E4",
-  mistBorderStrong: "#8E8E8E",
-  muted: "#8A8F98",
-  mutedOnLight: "#5C6169",
-  gold: "#F5B83D",
-  goldPressed: "#D99A1E",
-  goldDeep: "#8A5A00",
-  teal: "#2BB3A3",
-  tealDeep: "#127066",
-  coral: "#E5604D",
-  coralDeep: "#B23A28",
+  celluloidMuted: "#E8E6E1",
+  /** Matte: hairlines and quiet fills on light. */
+  matte: "#D9D6CF",
+  matteStrong: "#827E76",
+  /** Graphite: secondary text on light. */
+  graphite: "#5E5E66",
+  /** Ash: secondary text on dark. */
+  ash: "#9A9AA2",
+  /** Celluloid, dimmed: body copy on dark, a step brighter than Ash. */
+  celluloidSoft: "#C9C8C4",
+  /** Celluloid, barely dimmed: the line under a name on a photo. */
+  celluloidDim: "#E4E3DF",
+  /** Safelight: the action colour. Ink text on it; on light grounds only at 24 px+ or as a mark. */
+  safelight: "#E2492F",
+  safelightLift: "#F0634A",
+  /** Accent text and focus on light grounds. */
+  safelightDeep: "#B8321C",
+  positive: "#1A6B5B",
+  positiveLift: "#4CC3A8",
+  danger: "#B8321C",
+  dangerLift: "#FF7A63",
 } as const
 
 export type ColorScheme = "light" | "dark"
@@ -44,55 +56,79 @@ export type ColorRole =
   | "pass"
   | "onPass"
   | "passText"
+  | "positive"
+  | "onPositive"
+  | "positiveText"
+  | "danger"
+  | "onDanger"
+  | "dangerText"
   | "focus"
   | "inverse"
   | "onInverse"
 
+/**
+ * `interested` is the deck's positive decision and shares Safelight with `accent`. `pass` is its
+ * neutral counterpart: an outline in the text colour, never red. Status and errors use
+ * `positive` and `danger`, so a decision never reads as success or failure.
+ */
 export const colors: Record<ColorScheme, Record<ColorRole, string>> = {
   light: {
-    // White on white: cards stand off the page by their shadow (`shadow.card`), not a tint.
-    bg: palette.paper,
+    bg: palette.celluloid,
+    // White surfaces stand off the Celluloid page; hairlines do the rest.
     surface: palette.paper,
-    surfaceMuted: palette.mist,
-    border: palette.mistBorder,
-    borderStrong: palette.mistBorderStrong,
-    text: palette.ink,
-    textMuted: palette.mutedOnLight,
-    accent: palette.gold,
-    accentPressed: palette.goldPressed,
-    onAccent: palette.ink,
-    accentText: palette.goldDeep,
-    interested: palette.teal,
-    onInterested: palette.ink,
-    interestedText: palette.tealDeep,
-    pass: palette.coral,
-    onPass: palette.ink,
-    passText: palette.coralDeep,
-    focus: palette.goldDeep,
-    inverse: palette.ink,
-    onInverse: palette.ivory,
+    surfaceMuted: palette.celluloidMuted,
+    border: palette.matte,
+    borderStrong: palette.matteStrong,
+    text: palette.projector,
+    textMuted: palette.graphite,
+    accent: palette.safelight,
+    // Lighter, not darker, when pressed: ink text must keep 4.5:1.
+    accentPressed: palette.safelightLift,
+    onAccent: palette.projector,
+    accentText: palette.safelightDeep,
+    interested: palette.safelight,
+    onInterested: palette.projector,
+    interestedText: palette.safelightDeep,
+    pass: palette.projector,
+    onPass: palette.celluloid,
+    passText: palette.projector,
+    positive: palette.positive,
+    onPositive: palette.paper,
+    positiveText: palette.positive,
+    danger: palette.danger,
+    onDanger: palette.paper,
+    dangerText: palette.danger,
+    focus: palette.safelightDeep,
+    inverse: palette.projector,
+    onInverse: palette.celluloid,
   },
   dark: {
-    bg: palette.ink,
-    surface: palette.inkSurface,
-    surfaceMuted: palette.inkSurfaceMuted,
-    border: palette.inkBorder,
-    borderStrong: palette.inkBorderStrong,
-    text: palette.ivory,
-    textMuted: palette.muted,
-    accent: palette.gold,
-    accentPressed: palette.goldPressed,
-    onAccent: palette.ink,
-    accentText: palette.gold,
-    interested: palette.teal,
-    onInterested: palette.ink,
-    interestedText: palette.teal,
-    pass: palette.coral,
-    onPass: palette.ink,
-    passText: palette.coral,
-    focus: palette.gold,
-    inverse: palette.ivory,
-    onInverse: palette.ink,
+    bg: palette.projector,
+    surface: palette.projectorSurface,
+    surfaceMuted: palette.projectorSurfaceMuted,
+    border: palette.projectorBorder,
+    borderStrong: palette.projectorBorderStrong,
+    text: palette.celluloid,
+    textMuted: palette.ash,
+    accent: palette.safelight,
+    accentPressed: palette.safelightLift,
+    onAccent: palette.projector,
+    accentText: palette.safelightLift,
+    interested: palette.safelight,
+    onInterested: palette.projector,
+    interestedText: palette.safelightLift,
+    pass: palette.celluloid,
+    onPass: palette.projector,
+    passText: palette.celluloid,
+    positive: palette.positiveLift,
+    onPositive: palette.projector,
+    positiveText: palette.positiveLift,
+    danger: palette.dangerLift,
+    onDanger: palette.projector,
+    dangerText: palette.dangerLift,
+    focus: palette.celluloid,
+    inverse: palette.celluloid,
+    onInverse: palette.projector,
   },
 }
 
@@ -119,6 +155,18 @@ export const contrastPairs: ReadonlyArray<{
   { fg: "interestedText", bg: "surface" },
   { fg: "passText", bg: "bg" },
   { fg: "passText", bg: "surface" },
+  { fg: "onPositive", bg: "positive" },
+  { fg: "onDanger", bg: "danger" },
+  { fg: "positiveText", bg: "bg" },
+  { fg: "positiveText", bg: "surface" },
+  { fg: "positiveText", bg: "surfaceMuted" },
+  { fg: "dangerText", bg: "bg" },
+  { fg: "dangerText", bg: "surface" },
+  { fg: "dangerText", bg: "surfaceMuted" },
+  { fg: "accentText", bg: "surfaceMuted" },
+  // Safelight itself on the ground: marks and 24 px+ type only.
+  { fg: "accent", bg: "bg", large: true },
+  { fg: "accent", bg: "surface", large: true },
   { fg: "borderStrong", bg: "bg", large: true },
   { fg: "borderStrong", bg: "surface", large: true },
   { fg: "focus", bg: "bg", large: true },
@@ -148,18 +196,72 @@ export function hexToRgbChannels(hex: string) {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(" ")
 }
 
-/** Font family names as registered with expo-font (one family per weight on native). */
+/**
+ * The web theme as shadcn's CSS variables, from the same roles as native. `primary` is the ink
+ * pill; Safelight is `--action`, for the single act-here button. `--radius` is tighter than
+ * shadcn's default for the editorial look.
+ */
+export function webThemeVars(scheme: ColorScheme): Record<string, string> {
+  const c = colors[scheme]
+  return {
+    "--background": c.bg,
+    "--foreground": c.text,
+    "--card": c.surface,
+    "--card-foreground": c.text,
+    "--popover": c.surface,
+    "--popover-foreground": c.text,
+    "--primary": c.inverse,
+    "--primary-foreground": c.onInverse,
+    "--secondary": c.surfaceMuted,
+    "--secondary-foreground": c.text,
+    "--muted": c.surfaceMuted,
+    "--muted-foreground": c.textMuted,
+    "--accent": c.surfaceMuted,
+    "--accent-foreground": c.text,
+    "--destructive": c.dangerText,
+    "--border": c.border,
+    "--input": c.borderStrong,
+    "--ring": c.focus,
+    "--action": c.accent,
+    "--action-foreground": c.onAccent,
+    "--action-text": c.accentText,
+    "--positive": c.positiveText,
+    "--radius": "0.375rem",
+  }
+}
+
+/** `webThemeVars` for both schemes as one stylesheet, scoped to `html.<scope>` (light) and `html.<scope>.dark`. */
+export function webThemeCss(scope = "castly") {
+  const block = (scheme: ColorScheme) =>
+    Object.entries(webThemeVars(scheme)).map(([name, value]) => `${name}:${value}`).join(";")
+  // `html.<scope>` outranks shadcn's `:root` and `.dark` whatever the stylesheet order.
+  return `html.${scope}{${block("light")}}html.${scope}.dark{${block("dark")}}`
+}
+
+/**
+ * Font family names as registered with expo-font (one family per weight on native).
+ * One family, Inter Tight: SemiBold, tracked tight, for names and headlines (`display`), the rest
+ * for the interface. It covers Yoruba, Igbo and Hausa letters (ẹ ọ ṣ ǹ, combining tone marks and
+ * dot below) and ₦. Instrument Serif and JetBrains Mono lack them; Cormorant Garamond was tried
+ * and dropped for the cleaner single family.
+ */
 export const fontFamily = {
-  display: "PlusJakartaSans_800ExtraBold",
-  heading: "PlusJakartaSans_700Bold",
-  headingSemibold: "PlusJakartaSans_600SemiBold",
-  body: "PlusJakartaSans_400Regular",
-  bodyMedium: "PlusJakartaSans_500Medium",
-  bodySemibold: "PlusJakartaSans_600SemiBold",
-  bodyBold: "PlusJakartaSans_700Bold",
+  display: "InterTight_600SemiBold",
+  displayItalic: "InterTight_600SemiBold_Italic",
+  heading: "InterTight_700Bold",
+  headingSemibold: "InterTight_600SemiBold",
+  body: "InterTight_400Regular",
+  /** A title within body copy, such as a film's on a credit line. */
+  bodyItalic: "InterTight_400Regular_Italic",
+  bodyMedium: "InterTight_500Medium",
+  bodySemibold: "InterTight_600SemiBold",
+  bodyBold: "InterTight_700Bold",
 } as const
 
-/** [fontSize, lineHeight] in px. */
+/**
+ * [fontSize, lineHeight] in px. Display line heights stay at Inter Tight's natural 1.21 or more:
+ * on iOS a shorter line clips the stacked tone marks of names like "Ọ̀ṣẹ̀".
+ */
 export const fontSize = {
   caption: [12, 16],
   footnote: [13, 18],
@@ -168,8 +270,15 @@ export const fontSize = {
   "title-sm": [18, 24],
   title: [22, 28],
   "display-sm": [28, 34],
-  display: [34, 40],
+  display: [36, 44],
+  hero: [48, 58],
 } as const satisfies Record<string, readonly [number, number]>
+
+/** Slate-label tracking (caption), in px. */
+export const letterSpacing = {
+  slate: 1.5,
+  tight: -0.5,
+} as const
 
 /** 4pt grid, in px. */
 export const spacing = {
@@ -180,11 +289,13 @@ export const spacing = {
   2: 8,
   2.5: 10,
   3: 12,
+  3.5: 14,
   4: 16,
   5: 20,
   6: 24,
   7: 28,
   8: 32,
+  9: 36,
   10: 40,
   11: 44,
   12: 48,
@@ -194,21 +305,23 @@ export const spacing = {
   24: 96,
   28: 112,
   32: 128,
+  36: 144,
 } as const
 
+/** Pills for actions and chips, `md` for fields, small radii elsewhere; photographs stay square. */
 export const radius = {
   none: 0,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 24,
+  sm: 6,
+  md: 10,
+  lg: 12,
+  xl: 16,
   pill: 999,
 } as const
 
+/** Hairlines carry structure; shadows only lift what floats (sheets, the deck's top card). */
 export const shadow = {
-  /** Soft and wide, so white cards read on a white page (light mode). */
-  card: "0px 2px 16px rgba(0, 0, 0, 0.08)",
-  raised: "0px 8px 24px rgba(14, 15, 19, 0.14)",
+  card: "0px 1px 2px rgba(13, 13, 15, 0.06)",
+  raised: "0px 8px 24px rgba(13, 13, 15, 0.18)",
 } as const
 
 export const motion = {
@@ -229,6 +342,7 @@ export const tokens = {
   colors,
   fontFamily,
   fontSize,
+  letterSpacing,
   spacing,
   radius,
   shadow,

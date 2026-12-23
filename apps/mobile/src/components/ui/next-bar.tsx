@@ -1,22 +1,24 @@
-import { ActivityIndicator, View } from "react-native"
+import type { ReactNode } from "react"
+import { View } from "react-native"
 
+import { Button } from "@/components/ui/button"
 import { Icon, type IconName } from "@/components/ui/icon"
-import { PressableScale } from "@/components/ui/pressable-scale"
 import { Text } from "@/components/ui/text"
-import { useTokens } from "@/hooks/use-tokens"
-import { cn } from "@/lib/cn"
 
 type NextBarProps = {
   onNext: () => void
   disabled?: boolean
   loading?: boolean
-  /** Short reassurance shown to the left of the button. */
+  /** Short reassurance centred above the button. */
   note?: string
-  noteIcon?: IconName
+  /** Icon before the note; `null` for none. */
+  noteIcon?: IconName | null
   label?: string
+  /** Secondary line under the button, e.g. a switch between sign in and sign up. */
+  below?: ReactNode
 }
 
-/** Bumble-style docked footer: helper note on the left, round arrow button on the right. */
+/** Docked footer for step flows: a centred note above one full-width ink button. */
 export function NextBar({
   onNext,
   disabled = false,
@@ -24,38 +26,20 @@ export function NextBar({
   note,
   noteIcon = "lock",
   label = "Continue",
+  below,
 }: NextBarProps) {
-  const { color } = useTokens()
-  const inactive = disabled || loading
   return (
-    <View className="min-h-16 flex-row items-center gap-4">
-      <View className="flex-1 flex-row items-center gap-2">
-        {note ? (
-          <>
-            <Icon name={noteIcon} size={16} tone="textMuted" />
-            <Text variant="footnote" tone="muted" className="flex-1">
-              {note}
-            </Text>
-          </>
-        ) : null}
-      </View>
-      <PressableScale
-        haptic="tap"
-        accessibilityLabel={label}
-        accessibilityState={{ disabled: inactive, busy: loading }}
-        disabled={inactive}
-        onPress={onNext}
-        className={cn(
-          "h-14 w-14 items-center justify-center rounded-pill",
-          inactive && !loading ? "bg-surfaceMuted" : "bg-accent",
-        )}
-      >
-        {loading ? (
-          <ActivityIndicator color={color.onAccent} />
-        ) : (
-          <Icon name="arrow-right" size={22} tone={disabled ? "textMuted" : "onAccent"} />
-        )}
-      </PressableScale>
+    <View className="gap-3">
+      {note ? (
+        <View className="flex-row items-center justify-center gap-1.5">
+          {noteIcon ? <Icon name={noteIcon} size={14} tone="textMuted" /> : null}
+          <Text variant="footnote" tone="muted">
+            {note}
+          </Text>
+        </View>
+      ) : null}
+      <Button variant="inverse" label={label} onPress={onNext} disabled={disabled} loading={loading} />
+      {below}
     </View>
   )
 }

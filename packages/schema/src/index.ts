@@ -49,6 +49,9 @@ export const enableModeInput = z.object({
   mode: clientModeSchema,
 })
 
+/** `auth.setActiveMode`: records the side the app is showing. The mode must already be on. */
+export const setActiveModeInput = enableModeInput
+
 export const sessionSchema = z.object({
   accessToken: z.string(),
   refreshToken: z.string(),
@@ -61,6 +64,8 @@ export const meSchema = z.object({
   phone: z.string().nullable(),
   dateOfBirth: z.string().nullable(),
   modes: z.array(z.enum(["talent", "booker", "admin"])),
+  /** The side last used, on any device: where a fresh install opens. Null until one is chosen. */
+  lastActiveMode: clientModeSchema.nullable(),
 })
 
 export type Session = z.infer<typeof sessionSchema>

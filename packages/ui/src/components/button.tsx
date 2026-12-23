@@ -17,6 +17,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        /** Brand Safelight: the one act-here button on a page. Neutral primary where no brand theme is set. */
+        action:
+          "bg-action text-action-foreground hover:bg-action/90 focus-visible:border-foreground focus-visible:ring-foreground/30",
       },
       size: {
         default:
@@ -28,6 +31,8 @@ const buttonVariants = cva(
         "icon-xs": "size-5 rounded-sm [&_svg:not([class*='size-'])]:size-2.5",
         "icon-sm": "size-6 [&_svg:not([class*='size-'])]:size-3",
         "icon-lg": "size-8 [&_svg:not([class*='size-'])]:size-4",
+        /** Brand pill for public pages: 48px tall, so the touch target holds on phones. */
+        pill: "h-12 gap-2 rounded-full px-6 text-sm font-semibold [&_svg:not([class*='size-'])]:size-4",
       },
     },
     defaultVariants: {

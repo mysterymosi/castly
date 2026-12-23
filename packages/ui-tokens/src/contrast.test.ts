@@ -15,3 +15,13 @@ describe("WCAG AA contrast", () => {
     }
   }
 })
+
+describe("web theme", () => {
+  it("maps every scheme to the same variables and scopes dark under the light block", async () => {
+    const { webThemeCss, webThemeVars } = await import("./index.js")
+    expect(Object.keys(webThemeVars("dark"))).toEqual(Object.keys(webThemeVars("light")))
+    const css = webThemeCss()
+    expect(css.startsWith("html.castly{--background:#F2F1EE;")).toBe(true)
+    expect(css).toContain("html.castly.dark{--background:#0D0D0F;")
+  })
+})

@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { schema, type Db } from "@workspace/db"
 
 const { userModes, users, verifications } = schema
@@ -70,9 +70,28 @@ export async function listModes(db: Db, userId: string) {
   return rows.map((row) => row.mode)
 }
 
+/** Turns `mode` on and makes it the side the app shows: turning a mode on is choosing it. */
 export async function enableUserMode(db: Db, userId: string, mode: "talent" | "booker") {
-  await db.insert(userModes).values({ userId, mode }).onConflictDoNothing()
+  await db.transaction(async (tx) => {
+    await tx.insert(userModes).values({ userId, mode }).onConflictDoNothing()
+    await tx.update(users).set({ lastActiveMode: mode }).where(eq(users.id, userId))
+  })
   return listModes(db, userId)
+}
+
+/**
+ * Records the side the app is showing. Only a mode the account has on is recorded; returns false
+ * when it is off, so nothing points a new device at a side it can't open.
+ */
+export async function setLastActiveMode(db: Db, userId: string, mode: "talent" | "booker") {
+  const enabled = await db
+    .select({ mode: userModes.mode })
+    .from(userModes)
+    .where(and(eq(userModes.userId, userId), eq(userModes.mode, mode)))
+    .limit(1)
+  if (enabled.length === 0) return false
+  await db.update(users).set({ lastActiveMode: mode }).where(eq(users.id, userId))
+  return true
 }
 
 export async function readMe(db: Db, userId: string) {
@@ -82,11 +101,19 @@ export async function readMe(db: Db, userId: string) {
       email: users.email,
       phone: users.phone,
       dateOfBirth: users.dateOfBirth,
+      lastActiveMode: users.lastActiveMode,
     })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1)
   if (!user) return null
   await db.update(users).set({ lastActiveAt: new Date() }).where(eq(users.id, userId))
-  return { ...user, modes: await listModes(db, userId) }
+  const modes = await listModes(db, userId)
+  // Only a side that is still on, and never admin (a stale value is ignored, not trusted).
+  const { lastActiveMode } = user
+  const lastClientMode =
+    (lastActiveMode === "talent" || lastActiveMode === "booker") && modes.includes(lastActiveMode)
+      ? lastActiveMode
+      : null
+  return { ...user, modes, lastActiveMode: lastClientMode }
 }

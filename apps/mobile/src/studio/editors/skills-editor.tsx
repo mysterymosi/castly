@@ -65,7 +65,7 @@ export function SkillsEditor({ state }: { state: StudioState }) {
         ))}
       </View>
       {picked.length < 3 ? (
-        <Text variant="footnote" tone="pass">
+        <Text variant="footnote" tone="danger">
           Keep at least 3 skills: publishing needs them.
         </Text>
       ) : null}

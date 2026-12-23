@@ -12,6 +12,7 @@ import { View } from "react-native"
 import { errorMessage, useSession } from "@/auth/session-provider"
 import { Button } from "@/components/ui/button"
 import { Chip } from "@/components/ui/chip"
+import { Icon } from "@/components/ui/icon"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
@@ -42,7 +43,7 @@ export default function BookerVerificationScreen() {
   const error = profile.error ?? review.error
   let content
   if (!isBooker) {
-    content = <Text variant="body">Turn on booker mode in Account to request professional verification.</Text>
+    content = <Text variant="body">Turn on booker mode in Settings to request professional verification.</Text>
   } else if (error && !state) {
     content = <ErrorState
       message={errorMessage(error, "Could not load your verification")}
@@ -58,7 +59,7 @@ export default function BookerVerificationScreen() {
   } else if (!state) {
     content = <LoadingState label="Loading verification" />
   } else if (state.state === "not_started" || state.state === "retry") {
-    content = <VerificationForm review={state} />
+    return <VerificationForm review={state} />
   } else {
     const approved = state.state === "approved"
     const manual = state.state === "manual_review"
@@ -82,11 +83,13 @@ export default function BookerVerificationScreen() {
     )
   }
   return (
-    <Screen scroll header={<ScreenHeader title="Booker verification" onBack={() => router.back()} />}>
+    <Screen scroll header={header}>
       {content}
     </Screen>
   )
 }
+
+const header = <ScreenHeader title="Booker verification" onBack={() => router.back()} backLabel="Back to account" />
 
 function VerificationForm({ review }: { review: ProfessionalVerificationState }) {
   const [method, setMethod] = useState<Method>(review.method === "work_email" && !review.workEmailDomain
@@ -111,70 +114,89 @@ function VerificationForm({ review }: { review: ProfessionalVerificationState })
   }
 
   return (
-    <View className="gap-5">
-      <View className="gap-2">
-        <Text variant="display-sm">Verify your booker profile</Text>
-        <Text variant="body" tone="muted">Choose how to show your professional work. Verification is free.</Text>
-      </View>
-      {review.reviewReason === "name_mismatch" ? (
-        <InlineError message={`The name didn’t match your evidence. Enter it exactly as shown, including spacing and name order. ${review.attemptsRemaining} of ${limit} attempts left.`} />
-      ) : review.reviewReason === "insufficient_evidence" ? (
-        <InlineError message="We couldn’t confirm your professional work from that submission. Try a clearer reference or a different method." />
-      ) : null}
-      {review.attemptsRemaining === 0 ? (
-        <Text variant="footnote" tone="muted">Your next submission will go straight to manual review.</Text>
-      ) : null}
-      <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-        {professionalMethods.map((option) => (
-          <Chip
-            key={option}
-            label={professionalMethodLabels[option]}
-            selected={method === option}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: method === option }}
-            disabled={submit.isPending || (option === "work_email" && !review.workEmailDomain)}
-            onPress={() => chooseMethod(option)}
-          />
-        ))}
-      </View>
-      {review.workEmailDomain ? null : (
-        <Text variant="footnote" tone="muted">
-          Work email needs a company sign-in email. Personal addresses like Gmail or Yahoo can’t be used.
-        </Text>
-      )}
-      <TextField
-        label={method === "cac" ? "Registered name" : method === "work_email" ? "Company name" : "Name in the credits"}
-        hint={method === "cac" ? "Enter the name exactly as it appears in the CAC register." : undefined}
-        value={name}
-        onChangeText={setName}
-        editable={!submit.isPending}
-        autoCapitalize="words"
-        maxLength={120}
-      />
-      {hasReference ? (
-        <TextField
-          label={method === "cac" ? "CAC registration number" : "Public credit link"}
-          hint={method === "cac" ? "For example, RC123456." : "Use a public IMDb credit page or YouTube video where your work is credited."}
-          value={reference}
-          onChangeText={setReference}
-          editable={!submit.isPending}
-          autoCapitalize={method === "cac" ? "characters" : "none"}
-          autoCorrect={false}
-          keyboardType={method === "cac" ? "default" : "url"}
-          maxLength={method === "cac" ? 40 : 500}
+    <Screen
+      scroll
+      header={header}
+      footerDivider
+      footer={
+        <Button
+          variant="inverse"
+          label="Submit for review"
+          loading={submit.isPending}
+          disabled={!ready}
+          onPress={() => submit.mutate(method === "work_email"
+            ? { method, submittedName: name }
+            : { method, submittedName: name, reference })}
         />
-      ) : (
-        <Text variant="body" tone="muted">We’ll review the domain on your verified sign-in email ({review.workEmailDomain}).</Text>
-      )}
-      {submit.error ? <InlineError message={errorMessage(submit.error, "Could not submit your verification")} /> : null}
-      <Button
-        label="Submit for review"
-        loading={submit.isPending}
-        disabled={!ready}
-        onPress={() => submit.mutate(method === "work_email"
-          ? { method, submittedName: name }
-          : { method, submittedName: name, reference })}
-      />
-    </View>
+      }
+    >
+      <View className="gap-6 pt-2">
+        <View className="gap-2">
+          <Text variant="display-sm">Verify your booker profile</Text>
+          <Text variant="body" tone="muted">Choose how to show your professional work. Verification is free.</Text>
+        </View>
+        {review.reviewReason === "name_mismatch" ? (
+          <InlineError message={`The name didn’t match your evidence. Enter it exactly as shown, including spacing and name order. ${review.attemptsRemaining} of ${limit} attempts left.`} />
+        ) : review.reviewReason === "insufficient_evidence" ? (
+          <InlineError message="We couldn’t confirm your professional work from that submission. Try a clearer reference or a different method." />
+        ) : null}
+        {review.attemptsRemaining === 0 ? (
+          <Text variant="footnote" tone="muted">Your next submission will go straight to manual review.</Text>
+        ) : null}
+        <View className="gap-2.5">
+          <Text variant="caption" tone="muted">Method</Text>
+          <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
+            {professionalMethods.map((option) => (
+              <Chip
+                key={option}
+                size="lg"
+                label={professionalMethodLabels[option]}
+                selected={method === option}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: method === option }}
+                disabled={submit.isPending || (option === "work_email" && !review.workEmailDomain)}
+                onPress={() => chooseMethod(option)}
+              />
+            ))}
+          </View>
+          {review.workEmailDomain ? null : (
+            <Text variant="footnote" tone="muted">
+              Work email needs a company sign-in email. Personal addresses like Gmail or Yahoo can’t be used.
+            </Text>
+          )}
+        </View>
+        <TextField
+          label={method === "cac" ? "Registered name" : method === "work_email" ? "Company name" : "Name in the credits"}
+          hint={method === "cac" ? "Exactly as it appears in the CAC register." : undefined}
+          value={name}
+          onChangeText={setName}
+          editable={!submit.isPending}
+          autoCapitalize="words"
+          maxLength={120}
+        />
+        {hasReference ? (
+          <TextField
+            label={method === "cac" ? "CAC registration number" : "Public credit link"}
+            hint={method === "cac" ? "For example, RC123456." : "Use a public IMDb credit page or YouTube video where your work is credited."}
+            value={reference}
+            onChangeText={setReference}
+            editable={!submit.isPending}
+            autoCapitalize={method === "cac" ? "characters" : "none"}
+            autoCorrect={false}
+            keyboardType={method === "cac" ? "default" : "url"}
+            maxLength={method === "cac" ? 40 : 500}
+          />
+        ) : (
+          <Text variant="body" tone="muted">We’ll review the domain on your verified sign-in email ({review.workEmailDomain}).</Text>
+        )}
+        {submit.error ? <InlineError message={errorMessage(submit.error, "Could not submit your verification")} /> : null}
+        <View className="flex-row items-start gap-3">
+          <Icon name="verified" size={17} tone="text" />
+          <Text variant="footnote" tone="muted" className="flex-1">
+            Once verified, talent see <Text variant="footnote" tone="default">Professionally verified</Text> on every interest you send.
+          </Text>
+        </View>
+      </View>
+    </Screen>
   )
 }

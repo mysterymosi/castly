@@ -34,6 +34,8 @@ export const matchSchema = z.object({
   counterpart: z.object({
     name: z.string(),
     role: z.enum(["booker", "talent"]),
+    /** A booker's profile photo; null without one, and always for a talent. */
+    avatarUrl: z.string().nullable(),
   }),
   projectName: z.string().nullable(),
   roleName: z.string().nullable(),

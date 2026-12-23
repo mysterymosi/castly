@@ -13,7 +13,10 @@ type TextFieldProps = TextInputProps & {
   inputClassName?: string
 }
 
-/** Labelled input with a visible label, a 3:1 boundary, a focus ring and inline errors. */
+/**
+ * Labelled input: white field on the page with a hairline border that turns ink on focus, a
+ * visible label above, and the hint or error below.
+ */
 export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
   { label, hint, error, className, inputClassName, onFocus, onBlur, multiline, ...rest },
   ref,
@@ -22,7 +25,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
   const [focused, setFocused] = useState(false)
 
   return (
-    <View className={cn("gap-2", className)}>
+    <View className={cn("gap-1.5", className)}>
       <Text variant="label">{label}</Text>
       <TextInput
         ref={ref}
@@ -41,16 +44,20 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
           onBlur?.(event)
         }}
         className={cn(
-          "min-h-14 rounded-lg border-2 bg-surface px-4 font-bodySemibold text-body text-text outline-none",
+          "min-h-[50px] rounded-[10px] bg-surface px-4 font-bodyMedium text-body text-text outline-none",
           multiline ? "min-h-28 py-3" : "py-3",
-          error ? "border-passText" : focused ? "border-focus" : "border-borderStrong focus:border-focus",
+          error
+            ? "border-[1.5px] border-dangerText"
+            : focused
+              ? "border-[1.5px] border-text"
+              : "border border-border focus:border-[1.5px] focus:border-text",
           inputClassName,
         )}
         style={multiline ? { textAlignVertical: "top" } : undefined}
         {...rest}
       />
       {error ? (
-        <Text variant="footnote" tone="pass" accessibilityLiveRegion="polite">
+        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </Text>
       ) : hint ? (

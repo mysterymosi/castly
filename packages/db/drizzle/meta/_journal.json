@@ -246,6 +246,20 @@
       "when": 1796600241617,
       "tag": "0034_sensitive_audit_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797934146660,
+      "tag": "0035_last_active_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798041022301,
+      "tag": "0036_booker_avatar",
+      "breakpoints": true
     }
   ]
 }

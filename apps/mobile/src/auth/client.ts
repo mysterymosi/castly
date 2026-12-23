@@ -18,4 +18,7 @@ export const authApi = {
   enableMode(mode: Parameters<typeof trpc.auth.enableMode.mutate>[0]["mode"]) {
     return invoke(() => trpc.auth.enableMode.mutate({ mode }))
   },
+  setActiveMode(mode: Parameters<typeof trpc.auth.setActiveMode.mutate>[0]["mode"]) {
+    return invoke(() => trpc.auth.setActiveMode.mutate({ mode }))
+  },
 }

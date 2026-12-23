@@ -11,7 +11,7 @@ export default function CategoriesScreen() {
   const { state, run } = useStudio()
   const [picked, setPicked] = useState<string[]>(() => state?.categoryIds ?? [])
 
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
 
   const empty = picked.length === 0
 

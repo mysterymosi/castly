@@ -41,7 +41,7 @@ function HeroText({ config }: { config: HeroConfig }) {
   return (
     <div className="min-w-0">
       {config.headline ? (
-        <p className="font-heading text-foreground text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+        <p className="font-heading text-foreground text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl">
           {config.headline}
         </p>
       ) : null}

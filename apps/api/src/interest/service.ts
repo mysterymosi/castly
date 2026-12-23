@@ -4,6 +4,7 @@ import type { BookerVertical, IncomingInterests } from "@workspace/schema"
 import { and, desc, eq, gt, inArray, isNull, lte } from "drizzle-orm"
 
 import { effectiveBookerTier, hasProfessionalApproval } from "../booker/verification.js"
+import { imageThumbUrl } from "../media/service.js"
 import { recordPush } from "../notification/events.js"
 import { interestHeadline } from "./copy.js"
 import { InterestError } from "./errors.js"
@@ -133,6 +134,7 @@ export async function listIncoming(db: Db, talentId: string, now: Date = new Dat
       expiresAt: schema.interests.expiresAt,
       vertical: schema.bookerProfiles.vertical,
       companyName: schema.bookerProfiles.companyName,
+      avatar: schema.mediaAssets,
       verificationTier: effectiveBookerTier(db),
       roleId: schema.roles.id,
       roleName: schema.roles.name,
@@ -141,6 +143,7 @@ export async function listIncoming(db: Db, talentId: string, now: Date = new Dat
     })
     .from(schema.interests)
     .innerJoin(schema.bookerProfiles, eq(schema.bookerProfiles.userId, schema.interests.bookerId))
+    .leftJoin(schema.mediaAssets, eq(schema.mediaAssets.id, schema.bookerProfiles.avatarMediaId))
     .leftJoin(schema.roles, eq(schema.roles.id, schema.interests.roleId))
     .leftJoin(schema.projects, eq(schema.projects.id, schema.roles.projectId))
     .where(
@@ -168,6 +171,7 @@ export async function listIncoming(db: Db, talentId: string, now: Date = new Dat
       booker: {
         vertical: row.vertical as BookerVertical,
         companyName: row.companyName,
+        avatarUrl: imageThumbUrl(row.avatar),
         verificationTier: row.verificationTier,
       },
       role:

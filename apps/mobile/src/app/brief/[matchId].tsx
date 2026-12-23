@@ -31,7 +31,7 @@ export default function BriefRoute() {
         {match.isError ? (
           <ErrorState message="Could not load this brief." onRetry={() => void match.refetch()} />
         ) : (
-          <LoadingState label="Loading brief" />
+          <LoadingState label="Loading brief" className="px-5" />
         )}
       </View>
     )

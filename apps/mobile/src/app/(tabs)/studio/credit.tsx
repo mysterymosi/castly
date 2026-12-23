@@ -28,7 +28,7 @@ export default function CreditScreen() {
   const [signature, setSignature] = useState(existing?.isSignature ?? false)
   const [errors, setErrors] = useState<{ title?: string; year?: string; link?: string }>({})
 
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
 
   async function save() {
     const nextErrors: typeof errors = {}

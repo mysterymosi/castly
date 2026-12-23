@@ -1,15 +1,14 @@
 import { router, useNavigation } from "expo-router"
 import { usePreventRemove } from "expo-router/react-navigation"
 import { useEffect, useState, type ReactNode } from "react"
-import { Alert, Switch, View } from "react-native"
+import { Alert, View } from "react-native"
 
 import { Button } from "@/components/ui/button"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { InlineError } from "@/components/ui/states"
+import { Switch } from "@/components/ui/switch"
 import { Text } from "@/components/ui/text"
-import { useTokens } from "@/hooks/use-tokens"
-import { haptics } from "@/lib/haptics"
 import { useStudio } from "@/studio/studio-provider"
 
 export type EditorSave = {
@@ -135,7 +134,6 @@ export function ToggleRow({
   onChange: (next: boolean) => void
   testID?: string
 }) {
-  const { color } = useTokens()
   return (
     <View className="min-h-14 flex-row items-center gap-4">
       <View className="flex-1 gap-0.5">
@@ -151,12 +149,7 @@ export function ToggleRow({
         accessibilityLabel={label}
         accessibilityHint={hint}
         value={value}
-        onValueChange={(next) => {
-          haptics.selection()
-          onChange(next)
-        }}
-        trackColor={{ true: color.interested, false: color.surfaceMuted }}
-        ios_backgroundColor={color.surfaceMuted}
+        onValueChange={onChange}
       />
     </View>
   )

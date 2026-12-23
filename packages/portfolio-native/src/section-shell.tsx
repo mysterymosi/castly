@@ -36,14 +36,18 @@ export function SectionShell({
   )
 }
 
-/** Section heading. Exactly SECTION_TITLE_HEIGHT tall (24 line height + 4 margin). */
+/**
+ * Section heading as a slate label: Inter Tight caps, tracked out. Exactly SECTION_TITLE_HEIGHT
+ * tall (24 line height + 4 margin): the caption size sits on the 24pt line the layout measures.
+ */
 export function SectionTitle({ children }: { children: string }) {
   return (
     <Text
       accessibilityRole="header"
       numberOfLines={1}
       maxFontSizeMultiplier={1.3}
-      className="mb-1 font-heading text-body text-text"
+      className="mb-1 font-bodySemibold uppercase tracking-widest text-textMuted"
+      style={{ fontSize: 12, lineHeight: 24 }}
     >
       {children}
     </Text>

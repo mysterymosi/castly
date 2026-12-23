@@ -1,5 +1,5 @@
 import type { DeckCard as DeckCardData } from "@workspace/schema"
-import { shadow } from "@workspace/ui-tokens"
+import { letterSpacing, radius, shadow } from "@workspace/ui-tokens"
 import {
   useCallback,
   useEffect,
@@ -28,7 +28,8 @@ import { scheduleOnRN } from "react-native-worklets"
 
 import { Button } from "@/components/ui/button"
 import { Icon } from "@/components/ui/icon"
-import { ErrorState, LoadingState } from "@/components/ui/states"
+import { Skeleton, SkeletonGroup } from "@/components/ui/skeleton"
+import { ErrorState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import {
   cardId,
@@ -49,8 +50,8 @@ const FLICK_VELOCITY = 900
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1)
 /** The caption's gap from the foot of the card, and the list's last padding. */
 const FOOT_GAP = 16
-/** The card's corners (radius.xl): a panel inset from the screen, not a full-bleed screen. */
-const CARD_RADIUS = 24
+/** The card's corners: square, a frame of film rather than a rounded app panel (brand: radius.none). */
+const CARD_RADIUS = radius.none
 /** Ask for the next page when this many cards are left: enough for the 5-card prefetch ahead. */
 const NEAR_END = 5
 
@@ -63,7 +64,11 @@ const NEAR_END = 5
 const cardSlot = { position: "absolute", left: 0, top: 0 } as const
 
 /** Lets the screen step the deck back after the server confirms an undo. */
-export type SwipeDeckHandle = { stepBackTo: (talentId: string) => void }
+export type SwipeDeckHandle = {
+  stepBackTo: (talentId: string) => void
+  /** The action row under the card: the same exit as a swipe, without a finger. */
+  decide: (decision: DeckDecision) => void
+}
 
 /** A card's drag offset. Each card owns one, so the card that takes the top starts at rest. */
 type Motion = { x: SharedValue<number>; y: SharedValue<number> }
@@ -80,6 +85,8 @@ type Props = {
   interestAllowed: boolean
   onInterestBlocked: (card: DeckCardData) => void
   onShare: (card: DeckCardData) => void
+  /** The card on top whenever it changes; null once the deck runs out. */
+  onTopChange?: (card: DeckCardData | null) => void
   onRestart: () => void
   /** Called as the booker nears the last loaded card; the session loads its next page. */
   onNearEnd?: () => void
@@ -117,6 +124,7 @@ export function SwipeDeck({
   interestAllowed,
   onInterestBlocked,
   onShare,
+  onTopChange,
   onRestart,
   onNearEnd,
   exhausted = true,
@@ -165,6 +173,13 @@ export function SwipeDeck({
     if (cards.length - index <= NEAR_END) onNearEnd?.()
   }, [cards.length, index, onNearEnd])
 
+  // `exit` is defined below; the handle reaches it through this ref.
+  const exitRef = useRef<(decision: DeckDecision) => void>(() => {})
+
+  useEffect(() => {
+    onTopChange?.(current ?? null)
+  }, [current, onTopChange])
+
   // Undo: the card comes back on top and slides home from wherever it left.
   useImperativeHandle(
     ref,
@@ -182,6 +197,9 @@ export function SwipeDeck({
           motion.y.set(withSpring(0, settle))
         }
         setIndex(back)
+      },
+      decide(decision) {
+        exitRef.current(decision)
       },
     }),
     [cards, index, motions, reduceMotion]
@@ -244,6 +262,10 @@ export function SwipeDeck({
     [top, exiting, interestAllowed, blockInterest, reduceMotion, height, offscreen, advance]
   )
 
+  useEffect(() => {
+    exitRef.current = exit
+  }, [exit])
+
   function onLayout(event: LayoutChangeEvent) {
     const { width: w, height: h } = event.nativeEvent.layout
     setSize((s) =>
@@ -291,7 +313,9 @@ export function SwipeDeck({
           loadMoreError ? (
             <ErrorState message={loadMoreError} onRetry={onNearEnd} />
           ) : (
-            <LoadingState label="Finding more talent" />
+            <SkeletonGroup label="Finding more talent" className="flex-1">
+              <Skeleton className="flex-1" />
+            </SkeletonGroup>
           )
         ) : null}
         {size && !current && exhausted ? (
@@ -634,14 +658,19 @@ function Stamp({
       ]}
     >
       <Animated.View style={style}>
+        {/* Slate cards: Interested is the one Safelight thing on screen, Pass stays neutral. */}
         <View
-          className={`rounded-md border-[3px] px-3 py-1.5 ${pass ? "border-passText" : "border-interestedText"}`}
-          style={{ backgroundColor: "rgba(255, 255, 255, 0.92)" }}
+          className={
+            pass
+              ? "rounded-sm border-[1.5px] border-pass bg-bg/80 px-3 py-1.5"
+              : "rounded-sm bg-interested px-3 py-1.5"
+          }
         >
           <Text
             variant="title-sm"
-            tone={pass ? "pass" : "interested"}
-            style={{ letterSpacing: 1.5 }}
+            tone={pass ? "pass" : "onInterested"}
+            className="uppercase"
+            style={{ letterSpacing: letterSpacing.slate }}
           >
             {pass ? "PASS" : "INTERESTED"}
           </Text>

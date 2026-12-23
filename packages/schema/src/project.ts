@@ -73,6 +73,12 @@ export const roleSchema = z.object({
   requirements: z.record(z.string(), roleRequirementSchema),
   /** Always false until `role.publish` ships with the open-roles board (M7 + M9). */
   isPublished: z.boolean(),
+  /** The booker's shortlist for this role, once the deck has made one. */
+  shortlistId: z.uuid().nullable(),
+  /** Talents on that shortlist. */
+  shortlistedCount: z.number().int(),
+  /** Mutual interests (matches) for this role. */
+  matchCount: z.number().int(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })
@@ -85,6 +91,12 @@ export const projectSummarySchema = z.object({
   type: projectTypeSchema.nullable(),
   status: projectStatusSchema,
   roleCount: z.number().int(),
+  /** Distinct talents shortlisted across the project's roles. */
+  shortlistedCount: z.number().int(),
+  /** Mutual interests (matches) across the project's roles. */
+  matchCount: z.number().int(),
+  /** The earliest shoot date among the project's roles. */
+  shootStartsOn: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 })

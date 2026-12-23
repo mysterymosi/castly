@@ -19,9 +19,9 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets"
 
 import { Icon } from "@/components/ui/icon"
+import { Skeleton } from "@/components/ui/skeleton"
 import { InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
-import { useTokens } from "@/hooks/use-tokens"
 import { haptics } from "@/lib/haptics"
 import { setPendingCrop } from "@/media/crop-queue"
 import { pickImageAssets } from "@/media/upload"
@@ -199,19 +199,18 @@ function PhotoTile({
                   source={{ uri }}
                   recyclingKey={mediaId}
                   contentFit="cover"
+                  transition={150}
                   style={{ width: tileW, height: tileH }}
                   accessibilityIgnoresInvertColors
                 />
+              ) : processing ? (
+                <Skeleton style={{ width: tileW, height: tileH }} />
               ) : (
                 <View
                   className="items-center justify-center"
                   style={{ width: tileW, height: tileH }}
                 >
-                  {processing ? (
-                    <ActivityIndicator />
-                  ) : (
-                    <Icon name="photo" size={22} tone="textMuted" />
-                  )}
+                  <Icon name="photo" size={22} tone="textMuted" />
                 </View>
               )}
             </View>
@@ -258,7 +257,6 @@ function PhotoTile({
 export function PhotosGrid({ state }: { state: StudioState }) {
   const { run, pending } = useStudio()
   const { intents, retry, dismiss } = useUploadQueue()
-  const { color } = useTokens()
   const { width } = useWindowDimensions()
   // While a reorder or removal saves, the grid shows the new order instead of snapping back.
   const [optimistic, setOptimistic] = useState<string[] | null>(null)
@@ -375,16 +373,15 @@ export function PhotosGrid({ state }: { state: StudioState }) {
           return (
             <View
               key={row.id}
-              className="bg-surfaceMuted absolute items-center justify-center rounded-lg"
-              style={{
-                left: x,
-                top: y,
-                width: geometry.tileW,
-                height: geometry.tileH,
-              }}
+              className="absolute"
+              style={{ left: x, top: y }}
+              accessible
               accessibilityLabel="Photo uploading"
+              accessibilityState={{ busy: true }}
             >
-              <ActivityIndicator color={color.text} />
+              <Skeleton
+                style={{ width: geometry.tileW, height: geometry.tileH }}
+              />
             </View>
           )
         })}

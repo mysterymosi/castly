@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Tag } from "@/components/ui/chip"
 import { Icon, type IconName } from "@/components/ui/icon"
 import { PressableScale } from "@/components/ui/pressable-scale"
-import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
+import { BarSkeleton, SkeletonHandoff, SkeletonLine } from "@/components/ui/skeleton"
+import { ErrorState, InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
 import { shortDate } from "@/inbox/format"
@@ -285,7 +286,19 @@ function RoleChooser({
     return projects.isError ? (
       <ErrorState message="Could not load projects." onRetry={() => void projects.refetch()} />
     ) : (
-      <LoadingState label="Loading projects" />
+      <SkeletonHandoff
+        loading
+        label="Loading projects"
+        skeleton={
+          <View className="gap-5">
+            <View className="gap-2">
+              <SkeletonLine lineHeight={28} width="50%" />
+              <SkeletonLine lineHeight={22} width="90%" />
+            </View>
+            <BarSkeleton height={68} />
+          </View>
+        }
+      />
     )
   }
 
@@ -302,26 +315,28 @@ function RoleChooser({
         })}
         {project.isError ? (
           <ErrorState message="Could not load this project's roles." onRetry={() => void project.refetch()} />
-        ) : !roles ? (
-          <LoadingState label="Loading roles" />
-        ) : roles.length === 0 ? (
-          <Text tone="muted">This project has no roles with a written brief yet.</Text>
         ) : (
-          <View className="gap-2">
-            {roles.map((role) => (
-              <ChoiceRow
-                key={role.id}
-                title={role.name}
-                subtitle={loading && selectedRole === role.id ? "Sharing…" : "Share this brief"}
-                loading={loading && selectedRole === role.id}
-                disabled={loading}
-                onPress={() => {
-                  setSelectedRole(role.id)
-                  onAttach(role.id)
-                }}
-              />
-            ))}
-          </View>
+          <SkeletonHandoff loading={!roles} label="Loading roles" skeleton={<BarSkeleton count={3} height={68} />}>
+            {roles?.length === 0 ? (
+              <Text tone="muted">This project has no roles with a written brief yet.</Text>
+            ) : (
+              <View className="gap-2">
+                {roles?.map((role) => (
+                  <ChoiceRow
+                    key={role.id}
+                    title={role.name}
+                    subtitle={loading && selectedRole === role.id ? "Sharing…" : "Share this brief"}
+                    loading={loading && selectedRole === role.id}
+                    disabled={loading}
+                    onPress={() => {
+                      setSelectedRole(role.id)
+                      onAttach(role.id)
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+          </SkeletonHandoff>
         )}
       </View>
     )
@@ -329,32 +344,34 @@ function RoleChooser({
 
   const choices = projects.data.projects.filter((item) => item.roleCount > 0)
   return (
-    <View className="gap-5">
-      {heading(
-        "Choose a role",
-        "Pick the project, then the role whose brief you want to share.",
-        onCancel ? { label: "Brief", onPress: onCancel } : undefined
-      )}
-      {choices.length === 0 ? (
-        <Text tone="muted">Add a role with a written brief in Projects to share it here.</Text>
-      ) : (
-        <View className="gap-2">
-          {choices.map((item) => (
-            <ChoiceRow
-              key={item.id}
-              title={item.name}
-              subtitle={[
-                `${item.roleCount} ${item.roleCount === 1 ? "role" : "roles"}`,
-                item.type ? projectTypeLabels[item.type] : null,
-                item.status === "archived" ? "Archived" : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              onPress={() => setProjectId(item.id)}
-            />
-          ))}
-        </View>
-      )}
-    </View>
+    <SkeletonHandoff loading={false}>
+      <View className="gap-5">
+        {heading(
+          "Choose a role",
+          "Pick the project, then the role whose brief you want to share.",
+          onCancel ? { label: "Brief", onPress: onCancel } : undefined
+        )}
+        {choices.length === 0 ? (
+          <Text tone="muted">Add a role with a written brief in Projects to share it here.</Text>
+        ) : (
+          <View className="gap-2">
+            {choices.map((item) => (
+              <ChoiceRow
+                key={item.id}
+                title={item.name}
+                subtitle={[
+                  `${item.roleCount} ${item.roleCount === 1 ? "role" : "roles"}`,
+                  item.type ? projectTypeLabels[item.type] : null,
+                  item.status === "archived" ? "Archived" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                onPress={() => setProjectId(item.id)}
+              />
+            ))}
+          </View>
+        )}
+      </View>
+    </SkeletonHandoff>
   )
 }

@@ -25,7 +25,7 @@ export default function SectionEditorScreen() {
   const { type } = useLocalSearchParams<{ type: string }>()
   const { state } = useStudio()
   if (!(type in editors)) return <Redirect href="/studio" />
-  if (!state) return <LoadingState />
+  if (!state) return <LoadingState screen />
   const Editor = editors[type as keyof typeof editors]
   return <Editor state={state} />
 }

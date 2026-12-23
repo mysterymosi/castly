@@ -1,10 +1,6 @@
-import { useMutation, useQuery } from "@tanstack/react-query"
+import { useQuery } from "@tanstack/react-query"
 import {
   bookerProfileStateSchema,
-  bookerVerticalLabels,
-  bookerVerticals,
-  projectTypeLabels,
-  projectTypes,
   type BookerProfileState,
   type BookerVertical,
   type ProjectType,
@@ -15,22 +11,26 @@ import { View } from "react-native"
 import { FadeInRight, FadeOutLeft } from "react-native-reanimated"
 
 import { errorMessage } from "@/auth/session-provider"
+import {
+  CityPicker,
+  CompanyInput,
+  orderedProjectTypes,
+  ProjectTypesPicker,
+  useSaveBookerProfile,
+  VerticalPicker,
+} from "@/booker/profile-fields"
 import { AnimatedView } from "@/components/ui/animated"
-import { Chip } from "@/components/ui/chip"
 import { NextBar } from "@/components/ui/next-bar"
-import { ProgressBar } from "@/components/ui/progress-bar"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
+import { StepProgress } from "@/components/ui/step-progress"
 import { Text } from "@/components/ui/text"
-import { TextField } from "@/components/ui/text-field"
 import { haptics } from "@/lib/haptics"
-import { queryClient, trpcQuery } from "@/trpc/query-client"
+import { trpcQuery } from "@/trpc/query-client"
 
 const steps = ["vertical", "company", "city", "projects"] as const
 type Step = (typeof steps)[number]
-
-const COMPANY_MAX = 120
 
 function StepTitle({ title, body }: { title: string; body: string }) {
   return (
@@ -43,7 +43,11 @@ function StepTitle({ title, body }: { title: string; body: string }) {
   )
 }
 
-/** PRD §6.2 booker profiling: what you do, company, location, typical project types. */
+/**
+ * PRD §6.2 booker profiling, at onboarding: what you do, company, location, typical project
+ * types, one step each. Later edits are one field at a time, from the Profile tab
+ * (`booker-profile/[field]`).
+ */
 export default function BookerSetupScreen() {
   const profileQuery = useQuery(
     trpcQuery.booker.getProfile.queryOptions(undefined, { select: bookerProfileStateSchema.parse }),
@@ -60,7 +64,7 @@ export default function BookerSetupScreen() {
       </Screen>
     )
   }
-  return <LoadingState />
+  return <LoadingState screen />
 }
 
 /**
@@ -75,12 +79,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
   const [cityId, setCityId] = useState(saved?.cityId ?? "")
   const [types, setTypes] = useState<ProjectType[]>(saved?.typicalProjectTypes ?? [])
   const [error, setError] = useState<string | null>(null)
-  const updateProfile = useMutation(
-    trpcQuery.booker.updateProfile.mutationOptions({
-      // The response is the new profile state: write it into the cache instead of refetching.
-      onSuccess: (data) => queryClient.setQueryData(trpcQuery.booker.getProfile.queryKey(), data),
-    }),
-  )
+  const updateProfile = useSaveBookerProfile()
   const pending = updateProfile.isPending
 
   const step: Step = steps[stepIndex]!
@@ -103,22 +102,15 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
     setStepIndex((i) => Math.min(i + 1, steps.length - 1))
   }
 
-  function toggleType(type: ProjectType) {
-    setTypes((current) =>
-      current.includes(type) ? current.filter((t) => t !== type) : [...current, type],
-    )
-  }
-
   async function save() {
     if (!vertical || !canContinue.projects) return
     setError(null)
     try {
-      await updateProfile.mutateAsync({
+      await updateProfile.save({
         vertical,
         companyName: companyName.trim() || null,
         cityId,
-        // Keep the on-screen order rather than tap order.
-        typicalProjectTypes: projectTypes.filter((t) => types.includes(t)),
+        typicalProjectTypes: orderedProjectTypes(types),
       })
       haptics.success()
       router.back()
@@ -134,22 +126,13 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
     <Screen
       scroll
       header={
-        <View className="gap-2 pb-2">
+        <View className="gap-1 pb-2">
           <ScreenHeader
             onBack={back}
             backIcon={stepIndex === 0 ? "close" : "chevron-left"}
             backLabel={stepIndex === 0 ? "Close booker setup" : "Previous step"}
-            right={
-              <Text variant="footnote" tone="muted">
-                {stepIndex + 1}/{steps.length}
-              </Text>
-            }
           />
-          <ProgressBar
-            value={(stepIndex + 1) / steps.length}
-            label={`Booker setup step ${stepIndex + 1} of ${steps.length}`}
-            className="mx-5"
-          />
+          <StepProgress step={stepIndex + 1} total={steps.length} flow="Booker profile" className="mx-5" />
         </View>
       }
       footer={
@@ -161,23 +144,26 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
             loading={pending}
             label={last ? (editing ? "Save changes" : "Finish setup") : "Continue"}
             note={
-              step === "company"
-                ? "Optional"
-                : step === "projects" && types.length > 0
-                  ? `${types.length} selected`
-                  : undefined
+              step === "vertical"
+                ? "Takes about a minute."
+                : step === "company"
+                  ? "Optional"
+                  : step === "projects" && types.length > 0
+                    ? `${types.length} selected`
+                    : undefined
             }
-            noteIcon={step === "company" ? "briefcase" : "check"}
+            noteIcon={step === "vertical" ? "clock" : step === "company" ? "briefcase" : "check"}
           />
         </View>
       }
       contentClassName="pt-4"
+      footerDivider
     >
       <AnimatedView
         key={step}
         entering={FadeInRight.duration(220)}
         exiting={FadeOutLeft.duration(160)}
-        className="gap-6"
+        className="gap-7"
       >
         {step === "vertical" ? (
           <>
@@ -185,18 +171,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
               title="What kind of work do you do?"
               body="We use this to decide which talent you see first. You can change it later."
             />
-            <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-              {bookerVerticals.map((value) => (
-                <Chip
-                  key={value}
-                  label={bookerVerticalLabels[value]}
-                  selected={vertical === value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: vertical === value }}
-                  onPress={() => setVertical(value)}
-                />
-              ))}
-            </View>
+            <VerticalPicker value={vertical} onChange={setVertical} />
           </>
         ) : null}
 
@@ -206,37 +181,14 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
               title="Who do you work with?"
               body="Your company, agency or production house. Leave it blank if you work independently."
             />
-            <TextField
-              label="Company (optional)"
-              value={companyName}
-              onChangeText={setCompanyName}
-              placeholder="e.g. Lagoon Pictures"
-              autoComplete="organization"
-              textContentType="organizationName"
-              autoFocus
-              maxLength={COMPANY_MAX}
-              returnKeyType="next"
-              onSubmitEditing={next}
-            />
+            <CompanyInput value={companyName} onChange={setCompanyName} onSubmit={next} />
           </>
         ) : null}
 
         {step === "city" ? (
           <>
             <StepTitle title="Where are you based?" body="Talent near where you shoot comes first." />
-            <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-              {state.cities.map((c) => (
-                <Chip
-                  key={c.id}
-                  label={c.name}
-                  icon="location"
-                  selected={cityId === c.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: cityId === c.id }}
-                  onPress={() => setCityId(c.id)}
-                />
-              ))}
-            </View>
+            <CityPicker cities={state.cities} value={cityId} onChange={setCityId} />
           </>
         ) : null}
 
@@ -246,16 +198,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
               title="What do you usually cast for?"
               body="Pick all that apply. Tap again to remove one."
             />
-            <View className="flex-row flex-wrap gap-2">
-              {projectTypes.map((type) => (
-                <Chip
-                  key={type}
-                  label={projectTypeLabels[type]}
-                  selected={types.includes(type)}
-                  onPress={() => toggleType(type)}
-                />
-              ))}
-            </View>
+            <ProjectTypesPicker value={types} onChange={setTypes} />
           </>
         ) : null}
       </AnimatedView>

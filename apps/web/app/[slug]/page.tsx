@@ -42,7 +42,7 @@ export default async function TalentPortfolioPage({ params }: Props) {
   return (
     <main className="min-h-svh pb-16">
       <header className="mx-auto w-full max-w-3xl px-4 pt-10 pb-2 sm:px-6">
-        <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+        <h1 className="font-heading text-4xl leading-none font-semibold tracking-tighter text-balance sm:text-6xl">
           {profile.displayName}
         </h1>
         {profile.headline || profile.cityName ? (

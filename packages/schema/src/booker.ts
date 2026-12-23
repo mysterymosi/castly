@@ -60,6 +60,8 @@ export const bookerProfileSchema = z.object({
   userId: z.uuid(),
   vertical: bookerVerticalSchema,
   companyName: z.string().nullable(),
+  /** The profile photo, once it is ready to show; null shows initials. */
+  avatarUrl: z.string().nullable(),
   cityId: z.uuid().nullable(),
   cityName: z.string().nullable(),
   typicalProjectTypes: z.array(projectTypeSchema),
@@ -92,6 +94,9 @@ export const updateBookerProfileInput = z.object({
     .max(projectTypes.length)
     .refine((types) => new Set(types).size === types.length, "Project types must be unique"),
 })
+
+/** An uploaded image of the booker's own; null removes the photo. */
+export const setBookerAvatarInput = z.object({ mediaId: z.uuid().nullable() })
 
 export type BookerVertical = z.infer<typeof bookerVerticalSchema>
 export type ProjectType = z.infer<typeof projectTypeSchema>

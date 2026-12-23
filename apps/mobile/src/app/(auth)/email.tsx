@@ -1,16 +1,18 @@
 import { dateOfBirthSchema, emailSchema } from "@workspace/schema"
 import { router, useLocalSearchParams } from "expo-router"
 import { useRef, useState } from "react"
-import { TextInput, View } from "react-native"
+import { Pressable, TextInput, View } from "react-native"
 import { FadeInRight, FadeOutLeft } from "react-native-reanimated"
 
 import { authApi } from "@/auth/client"
-import { errorMessage, useSession } from "@/auth/session-provider"
+import { errorMessage, useSession, type AccountMode } from "@/auth/session-provider"
 import { AnimatedView } from "@/components/ui/animated"
+import { Icon } from "@/components/ui/icon"
 import { NextBar } from "@/components/ui/next-bar"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { InlineError } from "@/components/ui/states"
+import { StepProgress } from "@/components/ui/step-progress"
 import { Text } from "@/components/ui/text"
 import { TextField } from "@/components/ui/text-field"
 import { haptics } from "@/lib/haptics"
@@ -37,13 +39,19 @@ function firstParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
 
+/** The side chosen on Welcome, if any. */
+function signupIntent(value: string | string[] | undefined): AccountMode | undefined {
+  const intent = firstParam(value)
+  return intent === "talent" || intent === "booker" ? intent : undefined
+}
+
 function authMode(value: string | string[] | undefined): AuthMode {
   const mode = firstParam(value)
   return mode === "signin" ? "signin" : "signup"
 }
 
 export default function EmailScreen() {
-  const params = useLocalSearchParams<{ mode?: string; email?: string }>()
+  const params = useLocalSearchParams<{ mode?: string; email?: string; intent?: string }>()
   const mode = authMode(params.mode)
   const signingIn = mode === "signin"
   const { draft, setDraft } = useSession()
@@ -91,7 +99,7 @@ export default function EmailScreen() {
         setDraft({ email: normalized })
       } else {
         await authApi.requestOtp({ email: normalized, dateOfBirth })
-        setDraft({ email: normalized, dateOfBirth })
+        setDraft({ email: normalized, dateOfBirth, intent: signupIntent(params.intent) ?? draft.intent })
       }
       haptics.success()
       router.push("/verify")
@@ -108,10 +116,43 @@ export default function EmailScreen() {
     else nextFromEmail()
   }
 
+  function switchMode() {
+    setError(null)
+    setTouched(false)
+    router.replace({
+      pathname: "/email",
+      params: { mode: signingIn ? "signup" : "signin", email: email.trim(), intent: firstParam(params.intent) ?? "" },
+    })
+  }
+
+  const modeSwitch = (
+    <View className="flex-row items-center justify-center gap-1.5">
+      <Text variant="body-sm" tone="muted">
+        {signingIn ? "New to Castly?" : "Already have an account?"}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={switchMode}
+        hitSlop={8}
+        className="min-h-11 justify-center active:opacity-60"
+      >
+        <Text variant="label" className="underline">
+          {signingIn ? "Create an account" : "Sign in"}
+        </Text>
+      </Pressable>
+    </View>
+  )
+
   return (
     <Screen
       scroll
-      header={<ScreenHeader onBack={back} />}
+      footerDivider
+      header={
+        <View className="gap-1 pb-2">
+          <ScreenHeader onBack={back} backLabel={showDob ? "Back to email" : "Back"} />
+          {signingIn ? null : <StepProgress step={showDob ? 2 : 1} total={3} className="mx-5" />}
+        </View>
+      }
       footer={
         showDob ? (
           <NextBar
@@ -119,7 +160,7 @@ export default function EmailScreen() {
             disabled={!dobValid}
             loading={pending}
             label="Send code"
-            note="Next, we'll email you a sign-in code."
+            note="Next, we’ll email you a sign-in code."
             noteIcon="mail"
           />
         ) : (
@@ -128,14 +169,15 @@ export default function EmailScreen() {
             disabled={!emailValid}
             loading={signingIn && pending}
             label={signingIn ? "Send code" : "Continue"}
-            note={signingIn ? "Next, we'll email you a sign-in code." : "No password needed."}
+            note={signingIn ? "Next, we’ll email you a sign-in code." : "No password needed."}
             noteIcon={signingIn ? "mail" : "lock"}
+            below={modeSwitch}
           />
         )
       }
     >
       {showDob ? (
-        <AnimatedView key="dob" entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(160)} className="gap-6 pt-6">
+        <AnimatedView key="dob" entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(160)} className="gap-7 pt-4">
           <View className="gap-2">
             <Text variant="display-sm">When’s your birthday?</Text>
             <Text variant="body" tone="muted">
@@ -161,13 +203,21 @@ export default function EmailScreen() {
             error={dobError ?? (touched && !dobValid ? "Enter your full date of birth" : null)}
           />
           {error ? <InlineError message={error} /> : null}
+          <View className="flex-row items-start gap-3 border-t border-border pt-3.5">
+            <Icon name="lock" size={17} tone="text" />
+            <Text variant="body-sm" tone="muted" className="flex-1">
+              Never shown on your portfolio or to bookers.
+            </Text>
+          </View>
         </AnimatedView>
       ) : (
-        <AnimatedView key="email" entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(160)} className="gap-6 pt-6">
+        <AnimatedView key="email" entering={FadeInRight.duration(220)} exiting={FadeOutLeft.duration(160)} className="gap-7 pt-4">
           <View className="gap-2">
             <Text variant="display-sm">What’s your email?</Text>
             <Text variant="body" tone="muted">
-              Use the address you want bookers and Castly to reach you on.
+              {signingIn
+                ? "Welcome back. We’ll email you a six-digit code — no password needed."
+                : "Use the address you want bookers and Castly to reach you on."}
             </Text>
           </View>
           <TextField

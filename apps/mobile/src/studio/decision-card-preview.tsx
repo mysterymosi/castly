@@ -50,7 +50,7 @@ function DecisionButton({ kind }: { kind: "pass" | "interested" }) {
       <View
         className={
           pass
-            ? "h-14 w-14 items-center justify-center rounded-pill border-2 border-passText bg-surface"
+            ? "h-14 w-14 items-center justify-center rounded-pill border-[1.5px] border-pass bg-transparent"
             : "h-14 w-14 items-center justify-center rounded-pill bg-interested"
         }
       >
