@@ -12,6 +12,16 @@ export async function findUserByEmail(db: Db, email: string) {
   return user ?? null
 }
 
+/** Whether the account was suspended or deleted. One with no row yet is still signing up. */
+export async function isBlocked(db: Db, userId: string) {
+  const [user] = await db
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1)
+  return !!user && user.status !== "active"
+}
+
 export async function recordSignup(
   db: Db,
   input: {

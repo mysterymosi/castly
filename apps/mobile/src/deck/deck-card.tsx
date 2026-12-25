@@ -42,6 +42,7 @@ import { Icon } from "@/components/ui/icon"
 import { Text } from "@/components/ui/text"
 import { DecisionActions, type DeckDecision } from "@/deck/decision-actions"
 import { ImageViewer, type ImageViewerState } from "@/deck/image-viewer"
+import { useScheme } from "@/hooks/use-tokens"
 import { useFrameMeter } from "@/lib/frame-meter"
 import { useDataSaver } from "@/media/data-saver"
 import { portfolioMediaComponents } from "@/studio/portfolio-media"
@@ -64,12 +65,20 @@ const REVEAL_TIMEOUT_MS = 600
 const VIDEO_VIEWABILITY = { itemVisiblePercentThreshold: 50 }
 
 /**
- * The caption's scrim, as designed: Projector from clear to 92% over the first 55% of the block.
- * A CSS gradient, so no native gradient module.
+ * The caption's scrim: a long, soft fade that never goes solid, so the photo shows through to its
+ * foot and the card doesn't end in a black slab on a light screen. `captionShadow` makes up the
+ * contrast on bright photos. A CSS gradient, so no native gradient module.
  */
 const captionScrim = {
   experimental_backgroundImage:
-    "linear-gradient(180deg, rgba(13, 13, 15, 0) 0%, rgba(13, 13, 15, 0.92) 55%)",
+    "linear-gradient(180deg, rgba(13, 13, 15, 0) 0%, rgba(13, 13, 15, 0.1) 20%, rgba(13, 13, 15, 0.32) 40%, rgba(13, 13, 15, 0.5) 62%, rgba(13, 13, 15, 0.6) 100%)",
+} as const
+
+/** A faint halo under the caption's text, for photos that are bright where it sits. */
+const captionShadow = {
+  textShadowColor: "rgba(13, 13, 15, 0.5)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 6,
 } as const
 
 /**
@@ -120,12 +129,12 @@ function PhotoCaption({ card }: { card: DeckCardData }) {
   return (
     <View style={{ gap: 8 }} pointerEvents="none">
       {meta ? (
-        // Design: 11px caps, 1.5 tracking, Celluloid soft.
+        // 11px caps, 1.5 tracking; bold, to hold over a photo.
         <Text
           variant="caption"
           numberOfLines={2}
           className="tracking-[1.5px]"
-          style={{ fontSize: 11, lineHeight: 13, color: palette.celluloidSoft }}
+          style={{ fontFamily: fontFamily.bodyBold, fontSize: 11, lineHeight: 13, color: palette.celluloid, ...captionShadow }}
         >
           {meta}
         </Text>
@@ -136,19 +145,19 @@ function PhotoCaption({ card }: { card: DeckCardData }) {
         numberOfLines={2}
         maxFontSizeMultiplier={1.2}
         className="tracking-[-0.95px]"
-        style={displayLine(38, 36.5)}
+        style={[displayLine(38, 36.5), captionShadow]}
       >
         {profile.displayName}
       </Text>
       {signature ? (
-        // Design: 14px, Celluloid dim; the title in italic.
+        // 14px semibold, to hold over a photo; the title in italic.
         <RNText
           numberOfLines={1}
           maxFontSizeMultiplier={1.4}
-          style={{ fontFamily: fontFamily.body, fontSize: 14, lineHeight: 17, color: palette.celluloidDim }}
+          style={{ fontFamily: fontFamily.bodySemibold, fontSize: 14, lineHeight: 17, color: palette.celluloid, ...captionShadow }}
         >
           {signature.roleName ? `${signature.roleName}, ` : ""}
-          <RNText style={{ fontFamily: fontFamily.bodyItalic }}>{signature.title}</RNText>
+          <RNText style={{ fontFamily: fontFamily.displayItalic }}>{signature.title}</RNText>
           {signature.year ? ` (${signature.year})` : ""}
         </RNText>
       ) : null}
@@ -159,16 +168,22 @@ function PhotoCaption({ card }: { card: DeckCardData }) {
           accessibilityLabel={`Highlights: ${facts.join(", ")}`}
         >
           {facts.map((fact) => (
-            // Design: 12px medium, 5 × 10 padding, a 1px hairline pill.
+            // 12px semibold, 5 × 10 padding, a 1px hairline pill.
             <View
               key={fact}
-              className="rounded-pill border border-borderStrong"
-              style={{ paddingVertical: 5, paddingHorizontal: 10 }}
+              className="rounded-pill border"
+              // Both translucent, so tags hold over whatever the photo shows through the scrim.
+              style={{
+                paddingVertical: 5,
+                paddingHorizontal: 10,
+                borderColor: "rgba(242, 241, 238, 0.4)",
+                backgroundColor: "rgba(13, 13, 15, 0.35)",
+              }}
             >
               <RNText
                 numberOfLines={1}
                 maxFontSizeMultiplier={1.4}
-                style={{ fontFamily: fontFamily.bodyMedium, fontSize: 12, lineHeight: 14.5, color: palette.celluloid }}
+                style={{ fontFamily: fontFamily.bodySemibold, fontSize: 12, lineHeight: 14.5, color: palette.celluloid, ...captionShadow }}
               >
                 {fact}
               </RNText>
@@ -306,9 +321,14 @@ function LeadBlock({
   const id = card.decision.leadMediaIds[0]
   const uri = id ? mediaUri(card, id) : null
   const blurhash = id ? card.media[id]?.blurhash : null
+  const scheme = useScheme()
 
   return (
-    <View className="bg-surfaceMuted overflow-hidden" style={{ width, height }}>
+    <View
+      className="overflow-hidden"
+      // A mid tone on light: the caption is light text, so an empty or loading frame can't be pale.
+      style={{ width, height, backgroundColor: scheme === "dark" ? palette.projectorSurfaceMuted : palette.matteStrong }}
+    >
       {uri ? (
         <Image
           source={{ uri }}
@@ -328,7 +348,7 @@ function LeadBlock({
           className="flex-1 items-center justify-center"
           pointerEvents="none"
         >
-          <Icon name="person" size={56} tone="textMuted" />
+          <Icon name="person" size={56} color={scheme === "dark" ? palette.ash : palette.celluloidDim} />
         </View>
       )}
       {canvas?.showing && canvas.kind === "video" ? (
@@ -349,7 +369,7 @@ function LeadBlock({
         />
       ) : null}
       <ReasonTag card={card} />
-      {/* The caption carries its own scrim, from 70pt above the text to the foot, as designed. */}
+      {/* The caption carries its own scrim, from 110pt above the text to the foot. */}
       <DarkScope
         pointerEvents="none"
         style={[
@@ -358,7 +378,7 @@ function LeadBlock({
             left: 0,
             right: 0,
             bottom: 0,
-            paddingTop: 70,
+            paddingTop: 110,
             paddingHorizontal: 18,
             paddingBottom: 18,
           },

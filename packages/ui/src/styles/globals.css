@@ -12,8 +12,6 @@
     /* An app that loads a separate display face sets --font-display; otherwise headings use sans. */
     --font-heading: var(--font-display, var(--font-sans));
     /* Brand action colour (web's Safelight). Falls back to primary where an app sets no brand theme. */
-    --color-action: var(--action, var(--primary));
-    --color-action-foreground: var(--action-foreground, var(--primary-foreground));
     --color-action-text: var(--action-text, var(--foreground));
     --color-positive: var(--positive, var(--foreground));
     --color-sidebar-ring: var(--sidebar-ring);

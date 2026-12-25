@@ -1,24 +1,144 @@
 import { fontFamily } from "@workspace/ui-tokens"
-import type { ReactNode } from "react"
+import { useEffect, type ReactNode } from "react"
 import { Pressable, Text as RNText, View } from "react-native"
+import Animated, {
+  interpolate,
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated"
 
 import { Icon } from "@/components/ui/icon"
 import { useTokens } from "@/hooks/use-tokens"
 
 /**
- * The deck's header controls: undo and filters beside the logo, the progress line under them,
- * and, while the deck casts for a role, the role it casts for.
+ * The deck's header controls: undo and filters sharing one container, the progress line under
+ * them, and, while the deck casts for a role, the role it casts for.
  */
 
-/** A 44pt square header button on the surface, as the filters button was drawn. */
-function HeaderButton({
+/** Each half of the container, border included. Drawn tight around its icon. */
+const CELL = 40
+
+/**
+ * Filters, with the number applied on a Safelight badge. Once there's a swipe to take back, the
+ * container stretches to the left and undo appears in the space.
+ */
+export function DeckTools({
+  canUndo,
+  undosLeft,
+  filterCount,
+  disabled,
+  onUndo,
+  onFilters,
+}: {
+  /** Whether undo shows at all. */
+  canUndo: boolean
+  /** Null when the session has no undo limit. */
+  undosLeft: number | null
+  filterCount: number
+  /** While a decision is in flight: both stay in place, dimmed. */
+  disabled: boolean
+  onUndo: () => void
+  onFilters: () => void
+}) {
+  const { color } = useTokens()
+  const reduceMotion = useReducedMotion()
+  const reveal = useSharedValue(canUndo ? 1 : 0)
+  useEffect(() => {
+    const target = canUndo ? 1 : 0
+    reveal.set(
+      reduceMotion
+        ? withTiming(target, { duration: 150, reduceMotion: ReduceMotion.Never })
+        : withSpring(target, { duration: 420, dampingRatio: 0.82 })
+    )
+  }, [canUndo, reduceMotion, reveal])
+
+  // Width, not scale, so the corners stay true. The container is absolute and so are its two
+  // buttons, both held to the right edge, so nothing else is laid out again as it stretches.
+  // Every style is in the animated one: NativeWind drops plain ones passed beside it.
+  const containerStyle = useAnimatedStyle(() => ({
+    position: "absolute",
+    top: 0,
+    right: 0,
+    height: CELL,
+    width: CELL + (reduceMotion ? Math.round(reveal.get()) : reveal.get()) * CELL,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderRadius: CELL / 2,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  }))
+  const undoStyle = useAnimatedStyle(() => ({
+    position: "absolute",
+    top: -1,
+    right: CELL - 1,
+    width: CELL,
+    height: CELL,
+    opacity: interpolate(reveal.get(), [0.35, 1], [0, 1], "clamp"),
+    transform: reduceMotion ? [] : [{ scale: interpolate(reveal.get(), [0, 1], [0.6, 1], "clamp") }],
+  }))
+
+  return (
+    <View style={{ width: CELL * 2, height: CELL }} pointerEvents="box-none">
+      <Animated.View style={containerStyle}>
+        <Animated.View
+          style={undoStyle}
+          pointerEvents={canUndo ? "auto" : "none"}
+          accessibilityElementsHidden={!canUndo}
+          importantForAccessibility={canUndo ? "auto" : "no-hide-descendants"}
+          aria-hidden={!canUndo}
+        >
+          <ToolButton
+            label={undosLeft === null ? "Undo last swipe" : `Undo last swipe, ${undosLeft} left this session`}
+            disabled={disabled || !canUndo}
+            dimmed={disabled}
+            onPress={onUndo}
+          >
+            <Icon name="undo" size={22} />
+          </ToolButton>
+        </Animated.View>
+        <View style={{ position: "absolute", top: -1, right: -1, width: CELL, height: CELL }}>
+          <ToolButton
+            label={filterCount > 0 ? `Filters, ${filterCount} applied` : "Filters"}
+            disabled={disabled}
+            dimmed={disabled}
+            onPress={onFilters}
+          >
+            <Icon name="filters" size={22} />
+            {filterCount > 0 ? (
+              <View
+                className="bg-accent absolute items-center justify-center rounded-pill"
+                style={{ top: 3, right: 3, width: 15, height: 15 }}
+                importantForAccessibility="no-hide-descendants"
+              >
+                <RNText
+                  maxFontSizeMultiplier={1}
+                  style={{ color: color.onAccent, fontFamily: fontFamily.bodyBold, fontSize: 9.5, lineHeight: 11 }}
+                >
+                  {filterCount > 9 ? "9+" : filterCount}
+                </RNText>
+              </View>
+            ) : null}
+          </ToolButton>
+        </View>
+      </Animated.View>
+    </View>
+  )
+}
+
+function ToolButton({
   label,
   disabled,
+  dimmed,
   onPress,
   children,
 }: {
   label: string
-  disabled?: boolean
+  disabled: boolean
+  dimmed: boolean
   onPress: () => void
   children: ReactNode
 }) {
@@ -26,73 +146,14 @@ function HeaderButton({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      hitSlop={4}
-      className="bg-surface border-border items-center justify-center rounded-lg border active:opacity-80"
-      style={{ width: 44, height: 44, opacity: disabled ? 0.35 : 1 }}
+      className="flex-1 items-center justify-center active:opacity-60"
+      style={{ opacity: dimmed ? 0.35 : 1 }}
     >
       {children}
     </Pressable>
-  )
-}
-
-/** Takes back the last swipe. Dimmed while there's none to take back. */
-export function UndoButton({
-  undosLeft,
-  disabled,
-  onPress,
-}: {
-  /** Null when the session has no undo limit. */
-  undosLeft: number | null
-  disabled?: boolean
-  onPress: () => void
-}) {
-  return (
-    <HeaderButton
-      label={undosLeft === null ? "Undo last swipe" : `Undo last swipe, ${undosLeft} left this session`}
-      disabled={disabled}
-      onPress={onPress}
-    >
-      <Icon name="undo" size={20} />
-    </HeaderButton>
-  )
-}
-
-/** Filters, with the number applied on a Safelight badge. */
-export function FiltersButton({
-  count,
-  disabled,
-  onPress,
-}: {
-  count: number
-  disabled?: boolean
-  onPress: () => void
-}) {
-  const { color } = useTokens()
-  return (
-    <HeaderButton
-      label={count > 0 ? `Filters, ${count} applied` : "Filters"}
-      disabled={disabled}
-      onPress={onPress}
-    >
-      <Icon name="filters" size={20} />
-      {count > 0 ? (
-        <View
-          className="bg-accent absolute items-center justify-center rounded-pill"
-          style={{ top: 5, right: 5, width: 15, height: 15 }}
-          importantForAccessibility="no-hide-descendants"
-        >
-          <RNText
-            maxFontSizeMultiplier={1}
-            style={{ color: color.onAccent, fontFamily: fontFamily.bodyBold, fontSize: 9.5, lineHeight: 11 }}
-          >
-            {count > 9 ? "9+" : count}
-          </RNText>
-        </View>
-      ) : null}
-    </HeaderButton>
   )
 }
 

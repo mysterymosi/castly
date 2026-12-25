@@ -5,63 +5,28 @@ import {
   projectTypes,
   type ProjectType,
 } from "@workspace/schema"
-import { fontFamily } from "@workspace/ui-tokens"
 import { router } from "expo-router"
 import { useMemo, useState } from "react"
-import { Pressable, TextInput, View } from "react-native"
+import { TextInput, View } from "react-native"
 
 import { errorMessage } from "@/auth/session-provider"
 import { cacheProjectDetail } from "@/booker/project-cache"
 import { Button } from "@/components/ui/button"
-import { GlassFill } from "@/components/ui/glass"
 import { Icon } from "@/components/ui/icon"
 import { Screen } from "@/components/ui/screen"
 import { InlineError } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
-import { cn } from "@/lib/cn"
 import { haptics } from "@/lib/haptics"
-import { SHEET_EDGES, SheetHeader } from "@/projects/sheet"
+import { ChoiceChip, SHEET_EDGES, SheetHeader, sheetNameStyle } from "@/projects/sheet"
 import { Kicker } from "@/projects/ui"
 import { trpcQuery } from "@/trpc/query-client"
 
 const NAME_MAX = 120
 
-/** A 44pt type choice: glass with a plus until picked, then ink with an X. One tap again clears it. */
-function TypeChip({
-  type,
-  selected,
-  onPress,
-}: {
-  type: ProjectType
-  selected: boolean
-  onPress: () => void
-}) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      accessibilityLabel={projectTypeLabels[type]}
-      onPress={onPress}
-      testID={`project-type-${type}`}
-      className={cn(
-        "h-11 flex-row items-center justify-center rounded-pill border px-4 active:opacity-70",
-        selected ? "bg-inverse border-inverse" : "border-text/20",
-      )}
-      style={{ gap: 6 }}
-    >
-      {selected ? null : <GlassFill />}
-      <Text variant="label" tone={selected ? "onInverse" : "default"} numberOfLines={1}>
-        {projectTypeLabels[type]}
-      </Text>
-      <Icon name={selected ? "close" : "plus"} size={14} tone={selected ? "onInverse" : "text"} />
-    </Pressable>
-  )
-}
-
 /**
- * The quick create sheet: a name and, if wanted, a type. Roles, briefs and shoot dates come next,
- * on the project itself.
+ * The quick create sheet, over whichever tab opened it: a name and, if wanted,
+ * a type. Roles, briefs and shoot dates come next, on the project itself.
  */
 export default function NewProjectScreen() {
   const { color } = useTokens()
@@ -92,7 +57,11 @@ export default function NewProjectScreen() {
       haptics.success()
       // Swap the sheet for the new project's page; back returns to the list.
       router.dismiss()
-      router.push({ pathname: "/projects/[projectId]", params: { projectId: project.id } })
+      // With its anchor, so the list is there even if the Projects tab hasn't been opened yet.
+      router.push(
+        { pathname: "/projects/[projectId]", params: { projectId: project.id } },
+        { withAnchor: true },
+      )
     } catch (caught) {
       haptics.error()
       setError(errorMessage(caught, "Could not create the project"))
@@ -110,7 +79,6 @@ export default function NewProjectScreen() {
           {error ? <InlineError message={error} /> : null}
           <Button
             label="Create project"
-            variant="inverse"
             loading={pending}
             disabled={!name.trim()}
             onPress={create}
@@ -135,16 +103,7 @@ export default function NewProjectScreen() {
             accessibilityLabel="Project name"
             testID="project-name"
             maxFontSizeMultiplier={1.4}
-            style={{
-              fontFamily: fontFamily.bodySemibold,
-              fontSize: 21,
-              letterSpacing: -0.4,
-              color: color.text,
-              paddingTop: 4,
-              paddingBottom: 10,
-              borderBottomWidth: 1.5,
-              borderBottomColor: color.text,
-            }}
+            style={sheetNameStyle(color.text)}
           />
         </View>
 
@@ -159,9 +118,10 @@ export default function NewProjectScreen() {
           </View>
           <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Project type">
             {ordered.map((value) => (
-              <TypeChip
+              <ChoiceChip
                 key={value}
-                type={value}
+                label={projectTypeLabels[value]}
+                testID={`project-type-${value}`}
                 selected={type === value}
                 onPress={() => setType(type === value ? null : value)}
               />

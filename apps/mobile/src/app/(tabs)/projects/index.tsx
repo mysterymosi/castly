@@ -272,7 +272,7 @@ export default function ProjectsScreen() {
               icon="plus"
               label="Create"
               accessibilityLabel="New project"
-              onPress={() => router.push("/projects/new")}
+              onPress={() => router.push("/new-project")}
               className="px-6"
               testID="project-create"
             />

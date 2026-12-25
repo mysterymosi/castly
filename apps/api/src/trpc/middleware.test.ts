@@ -17,19 +17,20 @@ const stubAuth: AuthClient = {
   verifyOtp: async () => {
     throw new Error("unused")
   },
+  signOut: async () => {},
   refresh: async () => {
     throw new Error("unused")
   },
 }
 
-function authedCaller(userId: string, requestId = "integration-test") {
+function authedCaller(userId: string, requestId = "integration-test", signedInAt?: Date) {
   return appRouter.createCaller({
     db,
     ip: "203.0.113.80",
     requestId,
     authorization: "Bearer test-token",
     auth: stubAuth,
-    verifyAccessToken: async () => ({ userId }),
+    verifyAccessToken: async () => ({ userId, signedInAt }),
   })
 }
 
@@ -85,6 +86,19 @@ describe("tRPC middleware ladder", () => {
       userId, tier: "professional", provider: "production_history", status: "approved",
     })
     await expect(api.access.verifiedBookerPing()).resolves.toEqual({ ok: true })
+  })
+
+  it("ends admin access 7 days after signing in, but not the rest of the account", async () => {
+    const userId = await seedAuthUser("admin-max-age", adult)
+    seededUserIds.push(userId)
+    await db.insert(schema.userModes).values({ userId, mode: "admin" })
+    const week = 7 * 24 * 3600_000
+    const signedIn = (ago: number) => authedCaller(userId, "admin-max-age", new Date(Date.now() - ago))
+
+    await expect(signedIn(week - 60_000).access.adminPing()).resolves.toEqual({ ok: true })
+    await expect(signedIn(week).access.adminPing()).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    await expect(authedCaller(userId).access.adminPing()).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+    await expect(signedIn(week).access.authedPing()).resolves.toEqual({ ok: true })
   })
 
   it("includes the request id in structured api logs", async () => {

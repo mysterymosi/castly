@@ -1,6 +1,18 @@
 {
   "version": 1,
   "skills": {
+    "apple-design": {
+      "source": "emilkowalski/skills",
+      "sourceType": "github",
+      "skillPath": "skills/apple-design/SKILL.md",
+      "computedHash": "51f46a0bb090131ec3eaff35e66e931564d9064aaf053a0498e4667471627fee"
+    },
+    "architecture-designer": {
+      "source": "Jeffallan/claude-skills",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/architecture-designer/SKILL.md",
+      "computedHash": "13db066cf4d145425ee975f67a085bd9553063b9a897c471c86ef5827d1c6f4e"
+    },
     "eas-app-stores": {
       "source": "expo/skills",
       "sourceType": "github",

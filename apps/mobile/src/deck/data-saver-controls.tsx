@@ -24,7 +24,6 @@ export function DataSaverOffer() {
       <Button
         label="Turn on"
         size="md"
-        variant="inverse"
         className="px-4"
         onPress={() => setDataSaver(true)}
       />

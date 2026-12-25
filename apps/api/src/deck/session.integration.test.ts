@@ -513,7 +513,7 @@ describe("deck.start", () => {
     const { userId, api } = await booker(w, "deck-session-sensitive")
     const complexion = { attributes: { complexion: { anyOf: ["deep"] } } }
     const audit = schema.sensitiveFilterAudit
-    const auditRows = () => db.select().from(audit).where(eq(audit.bookerId, userId))
+    const auditRows = () => db.select().from(audit).where(eq(audit.bookerId, userId)).orderBy(audit.createdAt)
 
     await expect(
       api.deck.start({ filters: { ...w.filters, ...complexion } }),

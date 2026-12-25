@@ -4,8 +4,8 @@ import { requestOtpInput, verifyOtpInput } from "@workspace/schema"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
-import { apiAs, errorMessage, publicApi } from "@/lib/api"
-import { ACCESS_COOKIE, EXPIRES_COOKIE, REFRESH_COOKIE, sessionCookies } from "@/lib/session-cookies"
+import { adminApi, apiAs, errorMessage, publicApi } from "@/lib/api"
+import { SESSION_COOKIES, sessionCookies } from "@/lib/session-cookies"
 
 export type SignInState = { step: "email" | "code"; email: string; error: string | null }
 
@@ -43,7 +43,9 @@ export async function signIn(state: SignInState, formData: FormData): Promise<Si
 }
 
 export async function signOut() {
+  // Best effort: the cookies go either way.
+  await (await adminApi()).auth.signOut.mutate().catch(() => {})
   const store = await cookies()
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, EXPIRES_COOKIE]) store.delete(name)
+  for (const name of SESSION_COOKIES) store.delete(name)
   redirect("/sign-in")
 }

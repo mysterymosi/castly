@@ -38,7 +38,7 @@ export function NextBar({
           </Text>
         </View>
       ) : null}
-      <Button variant="inverse" label={label} onPress={onNext} disabled={disabled} loading={loading} />
+      <Button label={label} onPress={onNext} disabled={disabled} loading={loading} />
       {below}
     </View>
   )

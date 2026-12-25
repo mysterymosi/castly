@@ -28,7 +28,6 @@ import { SavedFilters } from "@/deck/saved-filters"
 import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
 import { haptics } from "@/lib/haptics"
-import { DarkScope } from "@/theme/dark-scope"
 import { displayLine } from "@/theme/display-line"
 import { trpcQuery } from "@/trpc/query-client"
 
@@ -166,7 +165,9 @@ function Choices({ options, selected, onToggle }: {
  * hairline. "Any" when it's not set. Opens its editor sheet.
  */
 function FilterRow({ editor, onOpen }: { editor: FilterEditor; onOpen: () => void }) {
-  const { color } = useTokens()
+  const { scheme, color } = useTokens()
+  // A set value stands out from the muted "Any" in both schemes.
+  const setTone = scheme === "dark" ? palette.celluloidSoft : color.text
   return (
     <Pressable
       accessibilityRole="button"
@@ -180,7 +181,7 @@ function FilterRow({ editor, onOpen }: { editor: FilterEditor; onOpen: () => voi
       <RNText
         numberOfLines={1}
         maxFontSizeMultiplier={1.4}
-        style={[rowValue, { color: editor.summary ? palette.celluloidSoft : color.textMuted }]}
+        style={[rowValue, { color: editor.summary ? setTone : color.textMuted }]}
       >
         {editor.summary ?? "Any"}
       </RNText>
@@ -217,7 +218,7 @@ function SwitchRow({ label, value, onChange }: {
   )
 }
 
-/** Design: 500 15px for the name, 400 14px Celluloid soft for the value. */
+/** Design: 500 15px for the name, 400 14px for the value. */
 const rowLabel = { fontFamily: fontFamily.bodyMedium, fontSize: 15, lineHeight: 18 } as const
 const rowValue = { fontFamily: fontFamily.body, fontSize: 14, lineHeight: 17, flexShrink: 1, textAlign: "right" } as const
 
@@ -296,13 +297,14 @@ function FiltersSkeleton() {
 
 /** Why sensitive preferences are locked: a hairline card with the lock, as designed. */
 function SensitiveNote() {
-  const { color } = useTokens()
+  const { scheme, color } = useTokens()
+  const soft = scheme === "dark" ? palette.celluloidSoft : color.textMuted
   return (
     <View className="border-border flex-row items-start rounded-lg border" style={{ padding: 14, gap: 12 }}>
       <View style={{ marginTop: 1 }}>
-        <Icon name="lock" size={20} color={palette.celluloidSoft} />
+        <Icon name="lock" size={20} color={soft} />
       </View>
-      <RNText maxFontSizeMultiplier={1.4} style={{ flex: 1, color: palette.celluloidSoft, fontFamily: fontFamily.body, fontSize: 13, lineHeight: 19 }}>
+      <RNText maxFontSizeMultiplier={1.4} style={{ flex: 1, color: soft, fontFamily: fontFamily.body, fontSize: 13, lineHeight: 19 }}>
         <RNText style={{ color: color.text, fontFamily: fontFamily.bodySemibold }}>Sensitive preferences</RNText>
         {" "}open in Advanced once this role has a written brief. They shape ranking only, never who is left out.
       </RNText>
@@ -659,8 +661,7 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
       onRequestClose={editor ? () => setEditorId(null) : onClose}>
       {/* Its own provider: the tabs zero the bottom inset for their screens, and this is full screen. */}
       <SafeAreaProvider>
-        {/* Filters open over the deck, so they share its projection-room dark. */}
-        <DarkScope className="bg-bg" style={{ flex: 1 }}>
+        <View className="flex-1 bg-bg">
           <View className="flex-1" accessibilityElementsHidden={Boolean(editor)}
             importantForAccessibility={editor ? "no-hide-descendants" : "auto"}>
             <PanelBody
@@ -734,7 +735,7 @@ export function FilterPanel({ initial, roleId, onClose, onApply }: PanelProps) {
             </PanelBody>
           </View>
           <FilterSheet editor={editor} onClose={() => setEditorId(null)} />
-        </DarkScope>
+        </View>
       </SafeAreaProvider>
     </Modal>
   )

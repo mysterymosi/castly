@@ -1,7 +1,8 @@
 /**
  * Castly brand palette ("Seen properly"): a screening room. Projector and Celluloid carry the
- * interface, Safelight is the one light in the room and means "act here". Positive and danger are
- * functional signals only, never decoration.
+ * interface, Safelight is the one light in the room: brand marks, progress, selection and what is
+ * new. Never a button; those are ink. Positive and danger are functional signals only, never
+ * decoration.
  */
 export const palette = {
   /** Projector: text on light, the dark ground. */
@@ -25,7 +26,7 @@ export const palette = {
   celluloidSoft: "#C9C8C4",
   /** Celluloid, barely dimmed: the line under a name on a photo. */
   celluloidDim: "#E4E3DF",
-  /** Safelight: the action colour. Ink text on it; on light grounds only at 24 px+ or as a mark. */
+  /** Safelight: the brand accent, never a button. Ink text on it; on light grounds only at 24 px+ or as a mark. */
   safelight: "#E2492F",
   safelightLift: "#F0634A",
   /** Accent text and focus on light grounds. */
@@ -67,7 +68,7 @@ export type ColorRole =
   | "onInverse"
 
 /**
- * `interested` is the deck's positive decision and shares Safelight with `accent`. `pass` is its
+ * `interested` marks the deck's positive decision (its stamp, not its button) and shares Safelight with `accent`. `pass` is its
  * neutral counterpart: an outline in the text colour, never red. Status and errors use
  * `positive` and `danger`, so a decision never reads as success or failure.
  */
@@ -198,7 +199,7 @@ export function hexToRgbChannels(hex: string) {
 
 /**
  * The web theme as shadcn's CSS variables, from the same roles as native. `primary` is the ink
- * pill; Safelight is `--action`, for the single act-here button. `--radius` is tighter than
+ * pill; Safelight is not a button colour. `--radius` is tighter than
  * shadcn's default for the editorial look.
  */
 export function webThemeVars(scheme: ColorScheme): Record<string, string> {
@@ -222,8 +223,6 @@ export function webThemeVars(scheme: ColorScheme): Record<string, string> {
     "--border": c.border,
     "--input": c.borderStrong,
     "--ring": c.focus,
-    "--action": c.accent,
-    "--action-foreground": c.onAccent,
     "--action-text": c.accentText,
     "--positive": c.positiveText,
     "--radius": "0.375rem",

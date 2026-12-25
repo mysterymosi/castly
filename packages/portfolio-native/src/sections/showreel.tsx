@@ -30,7 +30,7 @@ function ShowreelSection({ config, mediaMeta, cardWidth = CARD_WIDTH }: { config
             style={{ height: mediaH, width: mediaWidth }}
             accessibilityLabel={config.mediaId ? "Showreel video" : "No showreel yet"}
           >
-            <View className="h-12 w-12 items-center justify-center rounded-pill bg-accent">
+            <View className="h-12 w-12 items-center justify-center rounded-pill bg-onInverse">
               <View
                 style={{
                   width: 0,
@@ -42,7 +42,7 @@ function ShowreelSection({ config, mediaMeta, cardWidth = CARD_WIDTH }: { config
                   borderTopColor: "transparent",
                   borderBottomColor: "transparent",
                 }}
-                className="border-l-onAccent"
+                className="border-l-inverse"
               />
             </View>
           </View>

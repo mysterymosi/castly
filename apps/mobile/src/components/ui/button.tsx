@@ -8,12 +8,13 @@ import { useTokens } from "@/hooks/use-tokens"
 import { cn } from "@/lib/cn"
 
 /**
- * `primary` is Safelight: the one action a screen asks for, at most once per screen. `inverse` is
- * the ink pill for every other strong action; `secondary` its outline twin, same weight.
+ * Buttons are neutral, never Safelight. `primary` is the ink pill: black on light, white on dark.
+ * `secondary` is its outline twin, same weight.
  */
 const variants = {
-  primary: { container: "bg-accent", text: "onAccent", icon: "onAccent" },
-  inverse: { container: "bg-inverse", text: "onInverse", icon: "onInverse" },
+  primary: { container: "bg-inverse", text: "onInverse", icon: "onInverse" },
+  /** `primary` for a button on an ink panel (`bg-inverse`), where the ink pill would vanish. */
+  onInk: { container: "bg-onInverse", text: "inverse", icon: "inverse" },
   /** Glass over the page, with a hairline edge. */
   secondary: { container: "bg-transparent border border-text/20", text: "default", icon: "text" },
   ghost: { container: "bg-transparent", text: "default", icon: "text" },
@@ -46,8 +47,8 @@ export function Button({
   const inactive = disabled || loading
   const iconEl = icon ? <Icon name={icon} size={size === "sm" ? 16 : 18} tone={v.icon} /> : null
   const spinnerColor =
-    variant === "primary" ? color.onAccent
-      : variant === "inverse" ? color.onInverse
+    variant === "primary" ? color.onInverse
+      : variant === "onInk" ? color.inverse
         : variant === "destructive" ? color.onDanger
           : color.text
 

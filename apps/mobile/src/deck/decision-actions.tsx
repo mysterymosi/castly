@@ -6,7 +6,7 @@ import { PressableScale } from "@/components/ui/pressable-scale"
 
 export type DeckDecision = "pass" | "interested" | "save"
 
-/** Two quiet outlined circles either side of the one Safelight action: Interested. */
+/** Two quiet outlined circles either side of the one filled in ink: Interested. */
 function ActionButton({
   icon,
   label,
@@ -28,13 +28,13 @@ function ActionButton({
       accessibilityLabel={label}
       onPress={onPress}
       testID={testID}
-      className={`rounded-pill items-center justify-center ${primary ? "h-[72px] w-[72px] bg-interested" : "h-14 w-14 border-[1.5px] border-pass bg-transparent"}`}
+      className={`rounded-pill items-center justify-center ${primary ? "h-[72px] w-[72px] bg-inverse" : "h-14 w-14 border-[1.5px] border-pass bg-transparent"}`}
       style={primary ? { boxShadow: shadow.raised } : undefined}
     >
       <Icon
         name={icon}
         size={primary ? 30 : 22}
-        tone={primary ? "onInterested" : "passText"}
+        tone={primary ? "onInverse" : "passText"}
       />
     </PressableScale>
   )

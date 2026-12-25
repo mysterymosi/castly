@@ -15,7 +15,6 @@ const variants = {
   /** A pane of glass: the page's neutral control, over a photo or a flat page. */
   glass: { container: "bg-transparent border border-text/20", tone: "text" },
   muted: { container: "bg-surfaceMuted", tone: "text" },
-  accent: { container: "bg-accent", tone: "onAccent" },
   /** Ink: the screen's one primary control, e.g. "New project". */
   inverse: { container: "bg-inverse", tone: "onInverse" },
   ghost: { container: "bg-transparent", tone: "text" },

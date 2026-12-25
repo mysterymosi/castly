@@ -5,6 +5,7 @@ import { ArrowClockwiseIcon } from "phosphor-react-native/src/icons/ArrowClockwi
 import { GearSixIcon } from "phosphor-react-native/src/icons/GearSix"
 import { BellIcon } from "phosphor-react-native/src/icons/Bell"
 import { ArrowsLeftRightIcon } from "phosphor-react-native/src/icons/ArrowsLeftRight"
+import { ArrowDownIcon } from "phosphor-react-native/src/icons/ArrowDown"
 import { ArrowRightIcon } from "phosphor-react-native/src/icons/ArrowRight"
 import { ArrowUpIcon } from "phosphor-react-native/src/icons/ArrowUp"
 import { ArrowUUpLeftIcon } from "phosphor-react-native/src/icons/ArrowUUpLeft"
@@ -36,6 +37,7 @@ import { LeafIcon } from "phosphor-react-native/src/icons/Leaf"
 import { ListBulletsIcon } from "phosphor-react-native/src/icons/ListBullets"
 import { LockSimpleIcon } from "phosphor-react-native/src/icons/LockSimple"
 import { MapPinIcon } from "phosphor-react-native/src/icons/MapPin"
+import { PasswordIcon } from "phosphor-react-native/src/icons/Password"
 import { PlayIcon } from "phosphor-react-native/src/icons/Play"
 import { PlusIcon } from "phosphor-react-native/src/icons/Plus"
 import { SealCheckIcon } from "phosphor-react-native/src/icons/SealCheck"
@@ -73,6 +75,7 @@ const icons = {
   "chevron-up": CaretUpIcon,
   "chevron-down": CaretDownIcon,
   "arrow-right": ArrowRightIcon,
+  "arrow-down": ArrowDownIcon,
   close: XIcon,
   check: CheckIcon,
   plus: PlusIcon,
@@ -88,6 +91,7 @@ const icons = {
   layers: StackIcon,
   card: CardsIcon,
   lock: LockSimpleIcon,
+  passcode: PasswordIcon,
   clock: ClockIcon,
   mail: EnvelopeSimpleIcon,
   chat: ChatsCircleIcon,

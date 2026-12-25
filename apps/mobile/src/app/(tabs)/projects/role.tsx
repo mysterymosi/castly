@@ -9,46 +9,29 @@ import {
 import { fontFamily } from "@workspace/ui-tokens"
 import { router, useLocalSearchParams } from "expo-router"
 import { useCallback, useState } from "react"
-import { Pressable, Text as RNText, TextInput, View, useWindowDimensions } from "react-native"
+import { Pressable, TextInput, View } from "react-native"
 
 import { errorMessage } from "@/auth/session-provider"
 import { cacheProjectDetail } from "@/booker/project-cache"
 import { Button } from "@/components/ui/button"
 import { DateField } from "@/components/ui/date-field"
-import { Icon, type IconName } from "@/components/ui/icon"
-import { PressableScale } from "@/components/ui/pressable-scale"
+import { Icon } from "@/components/ui/icon"
 import { Screen } from "@/components/ui/screen"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { useTokens } from "@/hooks/use-tokens"
-import { cn } from "@/lib/cn"
 import { haptics } from "@/lib/haptics"
 import { RangeSlider } from "@/projects/range-slider"
-import { SHEET_EDGES, SheetHeader } from "@/projects/sheet"
+import { ChoiceChip, SHEET_EDGES, SheetHeader, sheetNameStyle } from "@/projects/sheet"
 import { dateRange, Kicker, nairaCompact } from "@/projects/ui"
 import { trpcQuery } from "@/trpc/query-client"
 
 const BRIEF_MAX = 5000
 const NAME_MAX = 120
-const GUTTER = 20
-const TILE_GAP = 8
-const TILES_PER_ROW = 4
 
 /** The day-rate slider moves in ₦10k steps up to ₦1m; its far end means "no maximum". */
 const RATE_STEP = 10_000
 const RATE_TOP = 1_000_000
-
-const categoryIcons: Record<string, IconName> = {
-  actors: "mask",
-  models: "camera",
-  dancers: "dance",
-  "makeup-and-hair": "brush",
-  "photographers-cinematographers": "aperture",
-  voice: "mic",
-}
-
-/** "Makeup & hair" → "Makeup": a tile has room for one word; the full name is its accessible label. */
-const tileLabel = (name: string) => name.split(/\s*(?:&|,|\band\b)\s*/)[0] ?? name
 
 function rateText(min: number | null, max: number | null) {
   if (min !== null && max !== null) return `${nairaCompact(min)} – ${nairaCompact(max)}`
@@ -79,7 +62,7 @@ export default function RoleFormScreen() {
       />
     )
   }
-  const header = <SheetHeader title={roleId ? "Edit role" : "New role"} />
+  const header = <SheetHeader title={roleId ? "Edit role" : "New role"} closeIcon />
   const loadError = optionsQuery.error ?? projectQuery.error
   if (loadError) {
     return (
@@ -91,51 +74,9 @@ export default function RoleFormScreen() {
   return <LoadingState screen label="Loading role form" />
 }
 
-function CategoryTile({
-  name,
-  slug,
-  selected,
-  width,
-  onPress,
-}: {
-  name: string
-  slug: string
-  selected: boolean
-  width: number
-  onPress: () => void
-}) {
-  return (
-    <PressableScale
-      haptic="selection"
-      accessibilityRole="radio"
-      accessibilityLabel={name}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      testID={`role-category-${slug}`}
-      className={cn(
-        "items-center justify-center border",
-        selected ? "bg-inverse border-inverse" : "bg-surface border-border",
-      )}
-      style={{ width, height: 74, borderRadius: 14, gap: 6 }}
-    >
-      <Icon name={categoryIcons[slug] ?? "person"} size={22} tone={selected ? "onInverse" : "text"} />
-      <RNText
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.8}
-        maxFontSizeMultiplier={1.2}
-        className={selected ? "text-onInverse" : "text-text"}
-        style={{ fontFamily: fontFamily.bodySemibold, fontSize: 13, lineHeight: 16, paddingHorizontal: 4 }}
-      >
-        {tileLabel(name)}
-      </RNText>
-    </PressableScale>
-  )
-}
-
 /**
- * The role sheet (canvas "Add role — brief"): name, category, the brief, then the shoot window
- * and day rate. Fields start from the saved role once, at mount: a background refetch of the
+ * The role sheet, laid out like the new-project one: name, category, the brief, then the shoot
+ * window and day rate. Fields start from the saved role once, at mount: a background refetch of the
  * project never overwrites what the booker is typing.
  */
 function RoleForm({
@@ -153,7 +94,6 @@ function RoleForm({
 }) {
   const editing = !!roleId
   const { color } = useTokens()
-  const { width: screenWidth } = useWindowDimensions()
   const [name, setName] = useState(role?.name ?? "")
   const [brief, setBrief] = useState(role?.brief ?? "")
   const [categoryId, setCategoryId] = useState<string | null>(role?.categoryId ?? null)
@@ -189,7 +129,6 @@ function RoleForm({
 
   const dateError = startsOn && endsOn && endsOn < startsOn ? "The shoot can't end before it starts" : null
   const canSave = name.trim().length > 0 && !dateError && !pending
-  const tileWidth = (screenWidth - GUTTER * 2 - TILE_GAP * (TILES_PER_ROW - 1)) / TILES_PER_ROW
   const window = dateRange(startsOn, endsOn)
 
   async function save() {
@@ -216,19 +155,17 @@ function RoleForm({
     }
   }
 
-  const card = "bg-surface border-border border"
   return (
     <Screen
       scroll
       edges={SHEET_EDGES}
-      header={<SheetHeader title={editing ? "Edit role" : "New role"} canSave={canSave} onSave={save} />}
+      header={<SheetHeader title={editing ? "Edit role" : "New role"} closeIcon />}
       footerDivider
       footer={
         <View className="gap-3 pb-1">
           {error ? <InlineError message={error} /> : null}
           <Button
-            label="Save role"
-            variant="inverse"
+            label={editing ? "Save role" : "Add role"}
             loading={pending}
             disabled={!name.trim() || !!dateError}
             onPress={save}
@@ -238,80 +175,87 @@ function RoleForm({
       }
       contentClassName="pt-1.5"
     >
-      <View style={{ gap: 18 }}>
+      <View style={{ gap: 22 }}>
         <View style={{ gap: 4 }}>
-          <Kicker size={11}>{`Role · ${projectName}`}</Kicker>
+          <Kicker size={11}>Role name</Kicker>
           <TextInput
             value={name}
             onChangeText={setName}
-            placeholder="e.g. Lead actress, Yoruba-speaking"
+            placeholder="e.g. Lead actress"
             placeholderTextColor={color.textMuted}
             autoFocus={!editing}
             maxLength={NAME_MAX}
-            returnKeyType="next"
+            returnKeyType="done"
             accessibilityLabel="Role name"
             testID="role-name"
             maxFontSizeMultiplier={1.4}
-            style={{
-              fontFamily: fontFamily.bodySemibold,
-              fontSize: 21,
-              letterSpacing: -0.4,
-              color: color.text,
-              paddingTop: 4,
-              paddingBottom: 10,
-              borderBottomWidth: 1.5,
-              borderBottomColor: color.text,
-            }}
+            style={sheetNameStyle(color.text)}
           />
+          <Text variant="footnote" tone="muted" numberOfLines={1} className="pt-1">
+            In {projectName}
+          </Text>
         </View>
 
-        <View className="flex-row flex-wrap" style={{ gap: TILE_GAP }} accessibilityRole="radiogroup" accessibilityLabel="Category">
-          {options.categories.map((category) => (
-            <CategoryTile
-              key={category.id}
-              name={category.name}
-              slug={category.slug}
-              width={tileWidth}
-              selected={categoryId === category.id}
-              onPress={() => setCategoryId(categoryId === category.id ? null : category.id)}
-            />
-          ))}
+        <View style={{ gap: 10 }}>
+          <Kicker size={11}>Category · optional</Kicker>
+          <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Category">
+            {options.categories.map((category) => (
+              <ChoiceChip
+                key={category.id}
+                label={category.name}
+                testID={`role-category-${category.slug}`}
+                selected={categoryId === category.id}
+                onPress={() => {
+                  haptics.selection()
+                  setCategoryId(categoryId === category.id ? null : category.id)
+                }}
+              />
+            ))}
+          </View>
         </View>
 
-        <View className={card} style={{ borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, gap: 6 }}>
-          <View className="flex-row items-center justify-between">
-            <Kicker size={11}>Brief</Kicker>
-            <Kicker size={10} tracking={0.5}>{`${brief.length} / ${BRIEF_MAX}`}</Kicker>
+        <View style={{ gap: 6 }}>
+          <View className="flex-row items-baseline justify-between">
+            <Kicker size={11}>Brief · optional</Kicker>
+            {brief.length > 0 ? (
+              <Text variant="footnote" tone="muted" className="tabular-nums">
+                {brief.length} / {BRIEF_MAX}
+              </Text>
+            ) : null}
           </View>
           <TextInput
             value={brief}
             onChangeText={setBrief}
-            placeholder="Who is this character, what does the shoot involve, what matters most?"
+            placeholder="The character, the shoot, what matters most"
             placeholderTextColor={color.textMuted}
             multiline
             maxLength={BRIEF_MAX}
             accessibilityLabel="Brief"
             accessibilityHint="A brief unlocks sensitive filters for this role."
             testID="role-brief"
+            className="border-border border-b"
             style={{
               fontFamily: fontFamily.body,
-              fontSize: 15,
-              lineHeight: 22,
+              fontSize: 16,
+              lineHeight: 23,
               color: color.text,
-              minHeight: 88,
-              padding: 0,
+              minHeight: 72,
+              paddingTop: 4,
+              paddingBottom: 10,
+              paddingHorizontal: 0,
               textAlignVertical: "top",
             }}
           />
-          <View className="flex-row items-center" style={{ gap: 6 }} importantForAccessibility="no-hide-descendants">
-            <Icon name="lock" size={14} tone="textMuted" />
-            <Text variant="footnote" tone="muted" style={{ fontSize: 12 }}>
+          <View className="flex-row items-center pt-1" style={{ gap: 8 }} importantForAccessibility="no-hide-descendants">
+            <Icon name="lock" size={15} tone="textMuted" />
+            <Text variant="footnote" tone="muted" className="flex-1">
               A brief unlocks sensitive filters for this role.
             </Text>
           </View>
         </View>
 
-        <View className={card} style={{ borderRadius: 14 }}>
+        <View>
+          <Kicker size={11}>Shoot and rate · optional</Kicker>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Shoot window, ${window ?? "not set"}`}
@@ -319,7 +263,7 @@ function RoleForm({
             onPress={() => setDatesOpen((open) => !open)}
             testID="role-shoot-window"
             className="border-border flex-row items-center border-b active:opacity-60"
-            style={{ minHeight: 52, paddingHorizontal: 14, gap: 12 }}
+            style={{ minHeight: 52, gap: 12 }}
           >
             <Text variant="body" className="flex-1" style={{ fontSize: 15 }}>
               Shoot window
@@ -330,17 +274,17 @@ function RoleForm({
             <Icon name={datesOpen ? "chevron-up" : "chevron-down"} size={16} tone="textMuted" />
           </Pressable>
           {datesOpen ? (
-            <View className="border-border border-b" style={{ padding: 14, gap: 14 }}>
+            <View className="border-border border-b" style={{ paddingVertical: 14, gap: 14 }}>
               <DateField label="Starts" value={startsOn} onChange={setStartsOn} />
               <DateField label="Ends" value={endsOn} onChange={setEndsOn} minimumDate={startsOn} />
               {dateError ? <InlineError message={dateError} /> : null}
             </View>
           ) : dateError ? (
-            <View className="border-border border-b" style={{ padding: 14 }}>
+            <View className="border-border border-b" style={{ paddingVertical: 14 }}>
               <InlineError message={dateError} />
             </View>
           ) : null}
-          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14, gap: 10 }}>
+          <View style={{ paddingTop: 14, gap: 10 }}>
             <View className="flex-row items-center" style={{ gap: 12 }}>
               <Text variant="body" className="flex-1" style={{ fontSize: 15 }}>
                 Day rate

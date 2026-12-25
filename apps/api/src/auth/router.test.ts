@@ -56,6 +56,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -72,6 +73,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -92,6 +94,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -110,6 +113,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -135,6 +139,7 @@ describe("auth.requestOtp", () => {
         verifyCalls += 1
         throw new AuthRejected(INVALID_OTP_MESSAGE)
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -167,6 +172,7 @@ describe("auth.requestOtp", () => {
         userId,
         email: "middleware-signup-existing@example.com",
       }),
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -192,6 +198,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -217,6 +224,7 @@ describe("auth.requestOtp", () => {
       verifyOtp: async () => {
         throw new Error("unused")
       },
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },
@@ -239,6 +247,7 @@ describe("auth.requestOtp", () => {
         userId,
         email: "middleware-signin-verify@example.com",
       }),
+      signOut: async () => {},
       refresh: async () => {
         throw new Error("unused")
       },

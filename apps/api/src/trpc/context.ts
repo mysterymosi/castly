@@ -16,6 +16,8 @@ export type Context = {
   auth: AuthClient
   verifyAccessToken: typeof verifyAccessToken
   userId?: string
+  /** When the session began, however often it has been renewed since. */
+  signedInAt?: Date
 }
 
 export function clientIp(req: Request) {

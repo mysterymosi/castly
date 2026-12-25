@@ -134,6 +134,7 @@ function SetupPrompt() {
       </View>
       <Button
         label="Start setup"
+        variant="onInk"
         icon="arrow-right"
         iconPosition="right"
         onPress={() => router.push("/booker-setup")}

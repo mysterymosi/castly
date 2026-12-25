@@ -110,7 +110,6 @@ export function CanvasCard({ state }: { state: StudioState }) {
           <Button
             label={uploading ? "Uploading" : failed ? "Retry" : canvasId ? "Replace" : "Upload"}
             size="md"
-            variant="inverse"
             loading={!!uploading}
             disabled={!!uploading || removing}
             onPress={() => {

@@ -51,10 +51,10 @@ function DecisionButton({ kind }: { kind: "pass" | "interested" }) {
         className={
           pass
             ? "h-14 w-14 items-center justify-center rounded-pill border-[1.5px] border-pass bg-transparent"
-            : "h-14 w-14 items-center justify-center rounded-pill bg-interested"
+            : "h-14 w-14 items-center justify-center rounded-pill bg-inverse"
         }
       >
-        <Icon name={pass ? "close" : "check"} size={24} tone={pass ? "passText" : "onInterested"} />
+        <Icon name={pass ? "close" : "check"} size={24} tone={pass ? "passText" : "onInverse"} />
       </View>
       <Text variant="footnote" tone="muted">
         {pass ? "Pass" : "Interested"}

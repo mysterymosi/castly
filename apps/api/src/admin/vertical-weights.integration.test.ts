@@ -21,7 +21,7 @@ function caller(userId: string, headers: Record<string, string> = {}) {
   })
   return appRouter.createCaller({
     ...createContext(request),
-    verifyAccessToken: async () => ({ userId }),
+    verifyAccessToken: async () => ({ userId, signedInAt: new Date() }),
   })
 }
 

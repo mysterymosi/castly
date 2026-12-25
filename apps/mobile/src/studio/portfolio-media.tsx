@@ -6,6 +6,7 @@ import {
   type SectionMediaMeta,
 } from "@workspace/portfolio-native"
 import type { StudioState } from "@workspace/schema"
+import { colors } from "@workspace/ui-tokens"
 import { useEvent } from "expo"
 import { Image } from "expo-image"
 import { useVideoPlayer, VideoView } from "expo-video"
@@ -13,8 +14,8 @@ import { useEffect, useMemo, useState } from "react"
 import { ActivityIndicator, Pressable, View } from "react-native"
 
 import { Icon } from "@/components/ui/icon"
-import { useTokens } from "@/hooks/use-tokens"
 import { lowestRendition, useDataSaver } from "@/media/data-saver"
+import { DarkScope } from "@/theme/dark-scope"
 
 /** Renderer media meta from the studio media map: card variant for images, poster + HLS for video. */
 export function mediaMetaFromStudio(
@@ -59,8 +60,6 @@ function ShowreelPlayer({
   height,
   dataSaver,
 }: PortfolioVideoProps & { dataSaver: boolean }) {
-  const { color } = useTokens()
-  const onAccent = color.onAccent
   const source = useMemo(
     () => ({ uri: dataSaver ? lowestRendition(playbackUrl) : playbackUrl, contentType: "hls" as const }),
     [dataSaver, playbackUrl],
@@ -118,9 +117,12 @@ function ShowreelPlayer({
               accessibilityIgnoresInvertColors
             />
           ) : null}
-          <View className="rounded-pill h-12 w-12 items-center justify-center bg-accent">
-            {loading ? <ActivityIndicator color={onAccent} /> : <Icon name="play" size={20} tone="onAccent" />}
-          </View>
+          {/* White in either scheme: it sits on a photo. */}
+          <DarkScope>
+            <View className="rounded-pill h-12 w-12 items-center justify-center bg-inverse">
+              {loading ? <ActivityIndicator color={colors.dark.onInverse} /> : <Icon name="play" size={20} tone="onInverse" />}
+            </View>
+          </DarkScope>
         </Pressable>
       ) : null}
     </View>

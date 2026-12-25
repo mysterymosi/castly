@@ -3,12 +3,13 @@ import { TurboModuleRegistry, type TurboModule } from "react-native"
 import {
   createTRPCClient,
   httpBatchLink,
+  httpLink,
   TRPCClientError,
   type TRPCClient,
 } from "@trpc/client"
 import type { AppRouter } from "api/router"
 
-import { getAccessToken } from "@/auth/token"
+import { getRequestToken } from "@/auth/token"
 import { randomUUID } from "@/lib/uuid"
 
 // Native dev builds can get Metro's host from the bundle URL when hostUri is missing.
@@ -34,15 +35,34 @@ export const trpc: TRPCClient<AppRouter> = createTRPCClient<AppRouter>({
   links: [
     httpBatchLink({
       url: `${apiBaseUrl()}/trpc`,
-      headers() {
+      async headers() {
         const headers: Record<string, string> = { "x-request-id": randomUUID() }
-        const token = getAccessToken()
+        const token = await getRequestToken()
         if (token) headers.authorization = `Bearer ${token}`
         return headers
       },
     }),
   ],
 })
+
+/**
+ * For calls made without a session. Renewing the token must use this one: the main client waits
+ * for a live token before sending, so renewing through it would wait on itself.
+ */
+export const publicTrpc: TRPCClient<AppRouter> = createTRPCClient<AppRouter>({
+  links: [
+    httpLink({
+      url: `${apiBaseUrl()}/trpc`,
+      headers: () => ({ "x-request-id": randomUUID() }),
+    }),
+  ],
+})
+
+/** Whether the server refused the credentials, as opposed to being unreachable or failing. */
+export function isUnauthorized(error: unknown) {
+  const source = error instanceof Error && error.cause instanceof TRPCClientError ? error.cause : error
+  return source instanceof TRPCClientError && source.data?.code === "UNAUTHORIZED"
+}
 
 export function errorMessage(error: unknown, fallback: string) {
   if (error instanceof TRPCClientError) {
@@ -69,6 +89,6 @@ export async function invoke<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work()
   } catch (error) {
-    throw new Error(errorMessage(error, "Request failed"))
+    throw new Error(errorMessage(error, "Request failed"), { cause: error })
   }
 }

@@ -5,6 +5,9 @@ import { useTokens } from "@/hooks/use-tokens"
 import { UploadQueueProvider } from "@/media/upload-queue-provider"
 import { StudioProvider, useStudio } from "@/studio/studio-provider"
 
+/** The hub sits under any studio screen opened directly, as quick start is after sign-up. */
+export const unstable_settings = { initialRouteName: "index" }
+
 function StudioStack() {
   const { color } = useTokens()
   const { reload } = useStudio()

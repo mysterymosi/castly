@@ -27,10 +27,17 @@ import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
 import { StepProgress } from "@/components/ui/step-progress"
 import { Text } from "@/components/ui/text"
 import { haptics } from "@/lib/haptics"
+import { modeHome } from "@/mode/active-mode"
 import { trpcQuery } from "@/trpc/query-client"
 
 const steps = ["vertical", "company", "city", "projects"] as const
 type Step = (typeof steps)[number]
+
+/** Back to whatever opened setup; straight after sign-up nothing did, so on to the deck. */
+function leave() {
+  if (router.canGoBack()) router.back()
+  else router.replace(modeHome.booker)
+}
 
 function StepTitle({ title, body }: { title: string; body: string }) {
   return (
@@ -93,7 +100,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
 
   function back() {
     setError(null)
-    if (stepIndex === 0) router.back()
+    if (stepIndex === 0) leave()
     else setStepIndex((i) => i - 1)
   }
 
@@ -113,7 +120,7 @@ function BookerSetupForm({ state }: { state: BookerProfileState }) {
         typicalProjectTypes: orderedProjectTypes(types),
       })
       haptics.success()
-      router.back()
+      leave()
     } catch (caught) {
       haptics.error()
       setError(errorMessage(caught, "Could not save your booker profile"))
