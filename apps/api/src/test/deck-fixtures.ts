@@ -33,7 +33,7 @@ export function caller(userId: string): Caller {
   const request = new Request("http://api.test/trpc", {
     headers: { authorization: "Bearer test-token", "x-forwarded-for": "203.0.113.97" },
   })
-  return appRouter.createCaller({ ...createContext(request), verifyAccessToken: async () => ({ userId }) })
+  return appRouter.createCaller({ ...createContext(request), verifyAccessToken: async () => ({ userId, signedInAt: new Date() }) })
 }
 
 export async function newUser(label: string) {

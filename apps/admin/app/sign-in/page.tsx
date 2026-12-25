@@ -6,6 +6,7 @@ export const metadata: Metadata = { title: "Sign in · Castly ops" }
 
 const notices: Record<string, string> = {
   "not-admin": "That account doesn't have ops access.",
+  expired: "You were signed out. Sign in again to continue.",
 }
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {

@@ -1,6 +1,7 @@
 import { initTRPC, TRPCError } from "@trpc/server"
 
-import { listModes } from "../auth/users.js"
+import { BLOCKED_ACCOUNT_MESSAGE } from "../auth/supabase.js"
+import { isBlocked, listModes } from "../auth/users.js"
 import { hasProfessionalApproval } from "../booker/verification.js"
 import type { Context } from "./context.js"
 import { zodErrorShape } from "./error-shape.js"
@@ -51,10 +52,14 @@ const requestLogMiddleware = t.middleware(async ({ ctx, next, path, type }) => {
   }
 })
 
-async function resolveUser(ctx: Context) {
-  const token = ctx.authorization?.startsWith("Bearer ")
+export function bearerToken(ctx: Pick<Context, "authorization">) {
+  return ctx.authorization?.startsWith("Bearer ")
     ? ctx.authorization.slice("Bearer ".length)
     : null
+}
+
+async function resolveUser(ctx: Context) {
+  const token = bearerToken(ctx)
   if (!token) throw new TRPCError({ code: "UNAUTHORIZED" })
   try {
     return await ctx.verifyAccessToken(token)
@@ -64,8 +69,12 @@ async function resolveUser(ctx: Context) {
 }
 
 const authedMiddleware = t.middleware(async ({ ctx, next }) => {
-  const { userId } = await resolveUser(ctx)
-  return next({ ctx: { userId } })
+  const { userId, signedInAt } = await resolveUser(ctx)
+  // Checked on every call: an access token outlives a suspension by up to an hour.
+  if (await isBlocked(ctx.db, userId)) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: BLOCKED_ACCOUNT_MESSAGE })
+  }
+  return next({ ctx: { userId, signedInAt } })
 })
 
 type AppMode = "talent" | "booker" | "admin"
@@ -93,6 +102,17 @@ function requireMode(mode: AppMode) {
   })
 }
 
+/** Admin access ends this long after signing in, however active the session is. */
+const ADMIN_SESSION_DAYS = 7
+
+const recentSignIn = t.middleware(({ ctx, next }) => {
+  const age = ctx.signedInAt ? Date.now() - ctx.signedInAt.getTime() : Infinity
+  if (age >= ADMIN_SESSION_DAYS * 86_400_000) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Your session has ended. Sign in again." })
+  }
+  return next()
+})
+
 export const router = t.router
 export const publicProcedure = t.procedure.use(requestLogMiddleware)
 export const authedProcedure = publicProcedure.use(authedMiddleware)
@@ -112,4 +132,4 @@ export const verifiedBookerProcedure = bookerProcedure.use(async ({ ctx, next })
   await requireProfessionalVerification(ctx)
   return next()
 })
-export const adminProcedure = authedProcedure.use(requireMode("admin"))
+export const adminProcedure = authedProcedure.use(requireMode("admin")).use(recentSignIn)

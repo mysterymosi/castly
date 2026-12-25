@@ -21,6 +21,7 @@ const stubAuth: AuthClient = {
   verifyOtp: async () => {
     throw new Error("unused")
   },
+  signOut: async () => {},
   refresh: async () => {
     throw new Error("unused")
   },

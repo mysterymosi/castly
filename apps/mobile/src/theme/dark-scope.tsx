@@ -14,7 +14,7 @@ const darkPalette = vars(
 /**
  * Pins its children to the dark palette whatever the app's scheme: className tokens through CSS
  * variables, and JS tokens (`useTokens`, Icon `tone`) through `SchemeOverride`. Used for text over
- * a photo's scrim and for the deck, which is always projected on dark.
+ * a photo's scrim and for the shortlist screens projected on dark.
  */
 export function DarkScope({ style, ...rest }: ViewProps) {
   return (

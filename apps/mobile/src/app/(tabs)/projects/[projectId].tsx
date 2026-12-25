@@ -144,7 +144,6 @@ function RoleCard({ role, projectName, editable }: { role: Role; projectName: st
           <View style={{ flex: 1 }}>
             <Button
               size="sm"
-              variant="inverse"
               icon="search"
               label="Find talent"
               accessibilityLabel={`Find talent for ${role.name}`}

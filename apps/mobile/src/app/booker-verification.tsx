@@ -120,7 +120,6 @@ function VerificationForm({ review }: { review: ProfessionalVerificationState })
       footerDivider
       footer={
         <Button
-          variant="inverse"
           label="Submit for review"
           loading={submit.isPending}
           disabled={!ready}

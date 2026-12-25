@@ -2,6 +2,9 @@ import { Stack } from "expo-router"
 
 import { useTokens } from "@/hooks/use-tokens"
 
+/** The list sits under any project opened from another tab. */
+export const unstable_settings = { initialRouteName: "index" }
+
 export default function ProjectsLayout() {
   const { color } = useTokens()
   return (
@@ -20,7 +23,6 @@ export default function ProjectsLayout() {
           contentStyle: { backgroundColor: color.surface },
         }}
       />
-      <Stack.Screen name="new" options={{ presentation: "modal" }} />
       <Stack.Screen name="role" options={{ presentation: "modal" }} />
     </Stack>
   )

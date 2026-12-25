@@ -1,3 +1,4 @@
+import { fontSize } from "@workspace/ui-tokens"
 import { forwardRef, useState } from "react"
 import { TextInput, View, type TextInputProps } from "react-native"
 
@@ -18,7 +19,7 @@ type TextFieldProps = TextInputProps & {
  * visible label above, and the hint or error below.
  */
 export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
-  { label, hint, error, className, inputClassName, onFocus, onBlur, multiline, ...rest },
+  { label, hint, error, className, inputClassName, onFocus, onBlur, multiline, style, ...rest },
   ref,
 ) {
   const { color } = useTokens()
@@ -44,8 +45,10 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
           onBlur?.(event)
         }}
         className={cn(
-          "min-h-[50px] rounded-[10px] bg-surface px-4 font-bodyMedium text-body text-text outline-none",
-          multiline ? "min-h-28 py-3" : "py-3",
+          "min-h-[50px] rounded-[10px] bg-surface px-4 font-bodyMedium text-text outline-none",
+          // `text-body` carries a line height, which on a one-line iOS input pushes the text down
+          // and clips descenders. One-line fields set only the size (below) and centre themselves.
+          multiline ? "min-h-28 py-3 text-body" : "py-0",
           error
             ? "border-[1.5px] border-dangerText"
             : focused
@@ -53,7 +56,12 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
               : "border border-border focus:border-[1.5px] focus:border-text",
           inputClassName,
         )}
-        style={multiline ? { textAlignVertical: "top" } : undefined}
+        style={[
+          multiline
+            ? { textAlignVertical: "top" }
+            : { fontSize: fontSize.body[0], textAlignVertical: "center" },
+          style,
+        ]}
         {...rest}
       />
       {error ? (

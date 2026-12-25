@@ -24,17 +24,25 @@ import { shortlistRouter } from "../shortlist/router.js"
 import { talentRouter } from "../talent/router.js"
 import { assertAdult } from "../auth/age.js"
 import { otpLimiter } from "../auth/rate-limit.js"
-import { AuthRejected, INVALID_OTP_MESSAGE } from "../auth/supabase.js"
+import {
+  AuthRejected,
+  BLOCKED_ACCOUNT_MESSAGE,
+  INVALID_OTP_MESSAGE,
+  type AuthSession,
+} from "../auth/supabase.js"
 import {
   enableUserMode,
   findUserByEmail,
+  isBlocked,
   readMe,
   recordSignup,
   setLastActiveMode,
 } from "../auth/users.js"
+import type { Context } from "./context.js"
 import { callProcedure } from "./errors.js"
 import {
   authedProcedure,
+  bearerToken,
   bookerProcedure,
   publicProcedure,
   talentProcedure,
@@ -64,6 +72,13 @@ const accessRouter = router({
     .query(() => ({ ok: true as const })),
 })
 
+/** Refuses a session Supabase just issued to a blocked account, and ends it there too. */
+async function assertNotBlocked(ctx: Context, session: AuthSession) {
+  if (!(await isBlocked(ctx.db, session.userId))) return
+  await ctx.auth.signOut(session.accessToken).catch(() => {})
+  throw new AuthRejected(BLOCKED_ACCOUNT_MESSAGE)
+}
+
 const authRouter = router({
   requestOtp: publicProcedure
     .input(requestOtpInput)
@@ -91,6 +106,7 @@ const authRouter = router({
           throw new AuthRejected(INVALID_OTP_MESSAGE)
         }
         const session = await ctx.auth.verifyOtp(input.email, input.token)
+        await assertNotBlocked(ctx, session)
         await recordSignup(ctx.db, {
           id: session.userId,
           email: input.email,
@@ -111,6 +127,7 @@ const authRouter = router({
     .mutation(({ ctx, input }) =>
       callProcedure(async () => {
         const session = await ctx.auth.refresh(input.refreshToken)
+        await assertNotBlocked(ctx, session)
         return {
           accessToken: session.accessToken,
           refreshToken: session.refreshToken,
@@ -118,6 +135,15 @@ const authRouter = router({
         }
       })
     ),
+
+  /** Ends this device's session. Public, so a blocked account can still sign out. */
+  signOut: publicProcedure.mutation(({ ctx }) =>
+    callProcedure(async () => {
+      const token = bearerToken(ctx)
+      if (token) await ctx.auth.signOut(token)
+      return { ok: true as const }
+    })
+  ),
 
   me: authedProcedure.output(meSchema).query(({ ctx }) =>
     callProcedure(async () => {

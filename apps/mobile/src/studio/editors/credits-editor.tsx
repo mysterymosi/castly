@@ -73,7 +73,7 @@ export function CreditsEditor({ state }: { state: StudioState }) {
               >
                 <IconButton
                   icon="star"
-                  variant={credit.isSignature ? "accent" : "ghost"}
+                  variant={credit.isSignature ? "inverse" : "ghost"}
                   size={40}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: credit.isSignature }}

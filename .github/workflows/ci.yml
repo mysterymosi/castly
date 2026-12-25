@@ -58,6 +58,8 @@ jobs:
       - run: pnpm --filter @workspace/portfolio-web test
       - run: pnpm --filter @workspace/portfolio-parity test
       - run: pnpm --filter web test
+      - run: pnpm --filter mobile test
+      - run: pnpm --filter admin test
       - run: pnpm --filter api test:unit
 
   integration-test:

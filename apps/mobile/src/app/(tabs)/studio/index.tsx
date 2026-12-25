@@ -134,6 +134,7 @@ function QuickStartPrompt() {
         </View>
         <Button
           label="Start quick start"
+          variant="onInk"
           icon="arrow-right"
           iconPosition="right"
           onPress={() => router.push("/studio/quick-start")}

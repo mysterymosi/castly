@@ -1,5 +1,4 @@
-import { colors, fontFamily } from "@workspace/ui-tokens"
-import { usePathname } from "expo-router"
+import { fontFamily } from "@workspace/ui-tokens"
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from "expo-router/ui"
 import { forwardRef, type ReactNode } from "react"
 import { Pressable, Text, View } from "react-native"
@@ -7,7 +6,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area
 import Svg, { Circle, Path } from "react-native-svg"
 
 import { Icon } from "@/components/ui/icon"
-import { SchemeOverride, useTokens } from "@/hooks/use-tokens"
+import { useTokens } from "@/hooks/use-tokens"
 import { useActiveMode } from "@/mode/active-mode"
 
 /** Below the labels, as designed; more where the system's own inset (gesture bar) needs it. */
@@ -16,15 +15,13 @@ const BAR_BOTTOM = 18
 /**
  * The web tab bar, drawn to the design (native builds use the system bar, `app-tabs.tsx`): a hairline, equal columns, the
  * viewfinder for the deck. One mode's tabs at a time: talent sees Inbox and Studio; bookers
- * Discover, Projects, Inbox and Profile. Studio and Profile hold the mode switch and Settings. It turns dark with the
- * deck, which is always projected on dark.
+ * Discover, Projects, Inbox and Profile. Studio and Profile hold the mode switch and Settings.
  */
 export default function AppTabs() {
   const insets = useSafeAreaInsets()
   const talent = useActiveMode() === "talent"
-  const onDeck = usePathname().startsWith("/discover")
   const bar = (
-    <TabBar dark={onDeck} bottom={Math.max(BAR_BOTTOM, insets.bottom - 16)}>
+    <TabBar bottom={Math.max(BAR_BOTTOM, insets.bottom - 16)}>
       {talent ? null : (
         <>
           <TabTrigger name="discover" href="/discover" asChild>
@@ -65,17 +62,13 @@ export default function AppTabs() {
   )
 }
 
-/**
- * The bar itself. `TabList` hands its props on to this view. `dark` pins it, and the buttons
- * through `SchemeOverride`, to the dark palette while the deck is showing.
- */
-const TabBar = forwardRef<View, { dark: boolean; bottom: number; children: ReactNode }>(function TabBar(
-  { dark: pinned, bottom, children, ...props },
+/** The bar itself. `TabList` hands its props on to this view. */
+const TabBar = forwardRef<View, { bottom: number; children: ReactNode }>(function TabBar(
+  { bottom, children, ...props },
   ref
 ) {
-  const tokens = useTokens()
-  const dark = pinned || tokens.scheme === "dark"
-  const color = pinned ? colors.dark : tokens.color
+  const { scheme, color } = useTokens()
+  const dark = scheme === "dark"
   return (
     <View
       ref={ref}
@@ -92,7 +85,7 @@ const TabBar = forwardRef<View, { dark: boolean; bottom: number; children: React
         paddingBottom: bottom,
       }}
     >
-      <SchemeOverride.Provider value={pinned ? "dark" : null}>{children}</SchemeOverride.Provider>
+      {children}
     </View>
   )
 })

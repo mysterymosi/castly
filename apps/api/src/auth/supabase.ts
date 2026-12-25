@@ -3,6 +3,9 @@ import { OtpRateLimited } from "./rate-limit.js"
 /** Shown for a wrong, expired, or absent code. Same text whether or not the email is registered. */
 export const INVALID_OTP_MESSAGE = "That code is invalid or has expired."
 
+/** Shown to a suspended or deleted account, only once the caller has proved it is theirs. */
+export const BLOCKED_ACCOUNT_MESSAGE = "This account can't be used. Contact support."
+
 export class AuthRejected extends Error {
   constructor(message = "That sign-in attempt was not accepted.") {
     super(message)
@@ -54,7 +57,10 @@ function baseUrl() {
 
 async function readError(response: Response, clientMessage?: string) {
   if (response.status === 429) throw new OtpRateLimited(60)
-  if (response.status >= 400 && response.status < 500) {
+  // 401 and 404 come from the gateway: our key or URL is wrong. Calling that a refusal would sign
+  // out everyone who renews. Supabase refuses the user's own code or token with 400, 403 or 422.
+  const misconfigured = response.status === 401 || response.status === 404
+  if (response.status >= 400 && response.status < 500 && !misconfigured) {
     throw new AuthRejected(clientMessage)
   }
   throw new Error(`Supabase auth failed (${response.status})`)
@@ -146,6 +152,19 @@ export const supabaseAuth = {
       (await response.json()) as Parameters<typeof sessionFrom>[0],
       ""
     )
+  },
+
+  /**
+   * Ends the session `accessToken` belongs to, so its refresh token stops working. Other devices
+   * stay signed in. An access token already issued still verifies until it expires.
+   */
+  async signOut(accessToken: string) {
+    const response = await fetch(`${baseUrl()}/auth/v1/logout?scope=local`, {
+      method: "POST",
+      headers: { ...authHeaders(), Authorization: `Bearer ${accessToken}` },
+    })
+    // 403: the session is already over, or the token has expired and can no longer end it.
+    if (!response.ok && response.status !== 403) await readError(response)
   },
 }
 

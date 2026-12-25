@@ -33,6 +33,7 @@ const tones = {
   positive: "text-positiveText",
   danger: "text-dangerText",
   onAccent: "text-onAccent",
+  inverse: "text-inverse",
   onInverse: "text-onInverse",
   onPass: "text-onPass",
   onInterested: "text-onInterested",

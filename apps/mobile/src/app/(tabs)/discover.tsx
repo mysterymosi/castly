@@ -7,7 +7,6 @@ import {
   type TalentFilters,
 } from "@workspace/schema"
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
-import { setStatusBarStyle } from "expo-status-bar"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, Share, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -16,13 +15,14 @@ import { errorMessage, useSession } from "@/auth/session-provider"
 import { EnableBooker, FinishBookerProfile } from "@/booker/booker-gate"
 import { Logo } from "@/components/brand/logo"
 import { Button } from "@/components/ui/button"
+import { DropdownMenu, MenuButton, type MenuItem } from "@/components/ui/dropdown-menu"
 import { VerificationSheet } from "@/booker/verification-sheet"
 import { Screen } from "@/components/ui/screen"
 import { Skeleton, SkeletonGroup, SkeletonHandoff } from "@/components/ui/skeleton"
 import { ErrorState } from "@/components/ui/states"
 import { DataSaverOffer } from "@/deck/data-saver-controls"
 import { cardId } from "@/deck/deck-card"
-import { DeckProgress, FiltersButton, RoleChip, UndoButton } from "@/deck/deck-controls"
+import { DeckProgress, DeckTools, RoleChip } from "@/deck/deck-controls"
 import { useDeckGoal } from "@/deck/deck-goal"
 import { FilterPanel } from "@/deck/filter-panel"
 import {
@@ -31,10 +31,8 @@ import {
   type SwipeDeckHandle,
 } from "@/deck/swipe-deck"
 import { useDeckSession } from "@/deck/use-deck-session"
-import { useScheme } from "@/hooks/use-tokens"
 import { haptics } from "@/lib/haptics"
 import { markDeckOpened } from "@/lib/measure"
-import { DarkScope } from "@/theme/dark-scope"
 import { trpcQuery } from "@/trpc/query-client"
 
 const SITE_URL = (
@@ -42,6 +40,19 @@ const SITE_URL = (
 ).replace(/\/$/, "")
 
 const NO_FILTERS: TalentFilters = {}
+
+/** The header's plus: shortcuts to things a booker starts. New ones go here. */
+const quickActions: MenuItem[] = [
+  {
+    key: "create-project",
+    label: "Create project",
+    icon: "clapperboard",
+    onPress: () => router.push("/new-project"),
+  },
+]
+
+const HEADER_TOP = 12
+const HEADER_ROW = 44
 
 /**
  * The booker deck (M5): a ranked session from `deck.start`, served a page at a time by
@@ -52,15 +63,13 @@ const NO_FILTERS: TalentFilters = {}
 function DiscoverSkeleton() {
   const insets = useSafeAreaInsets()
   return (
-    <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+    <View className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <SkeletonGroup label="Loading talent" className="flex-1">
         <View style={{ paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}>
           <View className="flex-row items-center justify-between">
+            <Skeleton className="h-10 w-10 rounded-pill" />
             <Logo variant="lockup" size={24} />
-            <View className="flex-row" style={{ gap: 8 }}>
-              <Skeleton className="h-11 w-11 rounded-pill" />
-              <Skeleton className="h-11 w-11 rounded-pill" />
-            </View>
+            <Skeleton className="h-10 w-10 rounded-pill" />
           </View>
           <Skeleton style={{ height: 3 }} className="w-full" />
         </View>
@@ -68,7 +77,7 @@ function DiscoverSkeleton() {
           <Skeleton className="flex-1" />
         </View>
       </SkeletonGroup>
-    </DarkScope>
+    </View>
   )
 }
 
@@ -99,6 +108,10 @@ export default function DiscoverScreen() {
   const deck = useDeckSession(isBooker && hasProfile, roleId, filters)
   const deckRef = useRef<SwipeDeckHandle>(null)
   const [undoing, setUndoing] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const closeMenu = useCallback(() => setMenuOpen(false), [])
+  // The tab bar stays live under an open menu, so leaving the tab closes it.
+  useFocusEffect(useCallback(() => closeMenu, [closeMenu]))
   // Interests sent optimistically and not yet confirmed. Undo waits for them, so it never
   // rewinds past a card whose interest is still in flight.
   const [interestsInFlight, setInterestsInFlight] = useState(0)
@@ -112,12 +125,6 @@ export default function DiscoverScreen() {
   const onTopChange = useCallback((card: DeckCard | null) => {
     setTop(card as DeckQueuedCard | null)
   }, [])
-  // The deck is projected on dark in both schemes: light status bar while it's on screen.
-  const appScheme = useScheme()
-  useFocusEffect(useCallback(() => {
-    setStatusBarStyle("light", true)
-    return () => setStatusBarStyle(appScheme === "dark" ? "light" : "dark", true)
-  }, [appScheme]))
 
   const { swipe } = deck
   const interestPending = interestsInFlight > 0
@@ -263,32 +270,38 @@ export default function DiscoverScreen() {
     ? [params.roleName || "a role", params.projectName].filter(Boolean).join(" · ")
     : null
 
-  // The logo with undo and filters, the progress line, the role when casting for one; then the
-  // card, which carries the decision buttons at the end of its portfolio. It all sits in a
-  // `DarkScope`, the projection room; the sheets stay outside it, in the app's own scheme.
+  // Quick actions, the logo, then undo and filters; the progress line, the role when casting for one; then the
+  // card, which carries the decision buttons at the end of its portfolio.
   return (
     <SkeletonHandoff loading={false} fill>
       <View className="flex-1">
       {/* Inside native tabs the bottom inset includes the tab bar, which floats over the screen on
           iOS 26: the card stops above it. */}
-      <DarkScope className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <View className="bg-bg flex-1" style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}>
         <View
           // Above the deck's cards, which carry their own zIndex, so a card swiped up passes under it.
-          style={{ zIndex: 10, paddingTop: 12, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}
+          style={{ zIndex: 10, paddingTop: HEADER_TOP, paddingHorizontal: 20, paddingBottom: 14, gap: 14 }}
           className="bg-bg"
         >
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Logo variant="lockup" size={24} />
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <UndoButton
-                undosLeft={deck.undosLeft}
-                disabled={!deck.canUndo || undoing || interestPending}
-                onPress={() => void undo()}
+          {/* Equal sides, so the logo is centred on the screen whatever the tools' width. */}
+          <View className="flex-row items-center" style={{ height: HEADER_ROW }}>
+            <View className="flex-1 items-start">
+              <MenuButton
+                open={menuOpen}
+                onPress={() => setMenuOpen((open) => !open)}
+                accessibilityLabel="Quick actions"
+                testID="quick-actions"
               />
-              <FiltersButton
-                count={filterCount}
+            </View>
+            <Logo variant="lockup" size={24} />
+            <View className="flex-1 items-end">
+              <DeckTools
+                canUndo={deck.canUndo}
+                undosLeft={deck.undosLeft}
+                filterCount={filterCount}
                 disabled={undoing || interestPending}
-                onPress={() => setFiltersOpen(true)}
+                onUndo={() => void undo()}
+                onFilters={() => setFiltersOpen(true)}
               />
             </View>
           </View>
@@ -322,7 +335,14 @@ export default function DiscoverScreen() {
             insets={{ top: 0, bottom: 0 }}
           />
         </View>
-      </DarkScope>
+      </View>
+        <DropdownMenu
+          open={menuOpen}
+          onClose={closeMenu}
+          items={quickActions}
+          top={insets.top + HEADER_TOP + HEADER_ROW + 8}
+          left={20}
+        />
         <VerificationSheet
           open={verificationOpen}
           onClose={() => setVerificationOpen(false)}

@@ -44,7 +44,7 @@ export async function adminCall<T>(call: (api: Api) => Promise<T>) {
   } catch (error) {
     if (error instanceof TRPCClientError) {
       const code = error.data?.code
-      if (code === "UNAUTHORIZED") redirect("/sign-in")
+      if (code === "UNAUTHORIZED") redirect("/sign-in?reason=expired")
       if (code === "FORBIDDEN") redirect("/sign-in?reason=not-admin")
     }
     throw error

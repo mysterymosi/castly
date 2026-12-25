@@ -69,6 +69,7 @@ function RootNavigator() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="chat/[matchId]" />
           <Stack.Screen name="booker-verification" />
+          <Stack.Screen name="new-project" options={{ presentation: "modal" }} />
           <Stack.Screen
             name="brief/[matchId]"
             options={{
