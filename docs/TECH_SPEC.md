@@ -205,9 +205,10 @@ Each section's display settings are fixed defaults in `portfolio-layout.ts`; the
 booker_profiles          user_id(pk), vertical, company_name, cac_number,
                          city_id, typical_project_types[], verification_tier
 projects                 id, booker_id, name, type, status, created_at
-roles                    id, project_id, name, brief, category_id,
+roles                    id, project_id, name, brief, category_id, city_id,
                          requirements jsonb, shoot_window, rate_min, rate_max,
-                         is_published, published_at
+                         is_published, published_at,
+                         board_removed_at, board_removed_by, board_removal_reason
                          ^ is_published drives the open-roles board (§7.4)
 shortlists               id, booker_id, role_id nullable, name
 shortlist_entries        shortlist_id, talent_id, note, rank, added_at

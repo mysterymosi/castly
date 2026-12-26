@@ -199,7 +199,7 @@ describe("project and role CRUD", () => {
       userId, tier: "professional", provider: "production_history", status: "approved",
     })
     await expect(api.role.publish({ roleId: role.id })).rejects.toMatchObject({
-      code: "FORBIDDEN", message: "Publishing roles opens with the open-roles board",
+      code: "PRECONDITION_FAILED", message: "A role on the open-roles board needs a brief, a category, and a location",
     })
 
     // A client that smuggles isPublished in gets it stripped, not applied.

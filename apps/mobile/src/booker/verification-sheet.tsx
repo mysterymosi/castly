@@ -11,10 +11,13 @@ export function VerificationSheet({
   open,
   onClose,
   profile,
+  action = "express interest in talent",
 }: {
   open: boolean
   onClose: () => void
   profile: BookerProfileState["profile"]
+  /** What the booker tried to do, as it reads after "You can". */
+  action?: string
 }) {
   const { color } = useTokens()
   const { width } = useWindowDimensions()
@@ -42,8 +45,8 @@ export function VerificationSheet({
           </Text>
           <Text variant="body" tone="muted">
             {approved
-              ? "You can now express interest in talent."
-              : "You can express interest once your professional verification is approved."}
+              ? `You can now ${action}.`
+              : `You can ${action} once your professional verification is approved.`}
           </Text>
           <Button
             label={approved ? "Done" : "Continue to verification"}

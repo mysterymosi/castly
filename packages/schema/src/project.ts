@@ -43,6 +43,8 @@ const roleFieldsSchema = z
     name: nameSchema,
     brief: briefSchema,
     categoryId: z.uuid().nullable(),
+    /** Where the work is. Left out of an update, the saved city stays. */
+    cityId: z.uuid().nullable().optional(),
     shootStartsOn: isoDateSchema.nullable(),
     shootEndsOn: isoDateSchema.nullable(),
     rateMin: z.number().min(0).max(MONEY_MAX).nullable(),
@@ -58,6 +60,9 @@ const roleFieldsSchema = z
     path: ["rateMax"],
   })
 
+/** Why ops took a role off the open-roles board. */
+export const boardRemovalReasonSchema = z.enum(["fee_solicitation", "policy_breach"])
+
 export const roleSchema = z.object({
   id: z.uuid(),
   projectId: z.uuid(),
@@ -65,14 +70,18 @@ export const roleSchema = z.object({
   brief: z.string().nullable(),
   categoryId: z.uuid().nullable(),
   categoryName: z.string().nullable(),
+  cityId: z.uuid().nullable(),
+  cityName: z.string().nullable(),
   shootStartsOn: z.string().nullable(),
   shootEndsOn: z.string().nullable(),
   rateMin: z.number().nullable(),
   rateMax: z.number().nullable(),
   rateCurrency: z.string(),
   requirements: z.record(z.string(), roleRequirementSchema),
-  /** Always false until `role.publish` ships with the open-roles board (M7 + M9). */
+  /** On the open-roles board. Off by default; only `role.publish` turns it on. */
   isPublished: z.boolean(),
+  /** Set when ops removed the role from the board; it cannot be published again. */
+  boardRemoval: boardRemovalReasonSchema.nullable(),
   /** The booker's shortlist for this role, once the deck has made one. */
   shortlistId: z.uuid().nullable(),
   /** Talents on that shortlist. */
@@ -125,7 +134,7 @@ export const updateProjectInput = z.object({
   type: projectTypeSchema.nullable(),
 })
 
-/** Creates a role. There is deliberately no `isPublished` field. */
+/** Creates a role, always off the board. There is deliberately no `isPublished` field. */
 export const createRoleInput = z.object({ projectId: z.uuid() }).and(roleFieldsSchema)
 
 /** Full replace of a role's fields. There is deliberately no `isPublished` field. */
@@ -136,6 +145,7 @@ export const roleIdInput = z.object({ roleId: z.uuid() })
 /** Choices for the role form: active categories and the attributes requirements may use. */
 export const roleFormOptionsSchema = z.object({
   categories: z.array(z.object({ id: z.uuid(), slug: z.string(), name: z.string() })),
+  cities: z.array(z.object({ id: z.uuid(), slug: z.string(), name: z.string() })),
   attributes: z.array(
     z.object({
       key: z.string(),
@@ -147,6 +157,35 @@ export const roleFormOptionsSchema = z.object({
   ),
 })
 
+/**
+ * A published role as talent sees it (PRD §7.4). Never add the booker, company or project name, or
+ * the requirements: those can expose a confidential casting or a sensitive attribute.
+ */
+export const openRoleSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  brief: z.string(),
+  categoryId: z.uuid(),
+  categoryName: z.string(),
+  cityId: z.uuid(),
+  cityName: z.string(),
+  shootStartsOn: z.string().nullable(),
+  shootEndsOn: z.string().nullable(),
+  rateMin: z.number().nullable(),
+  rateMax: z.number().nullable(),
+  rateCurrency: z.string(),
+  /** The booker holds a current professional approval. */
+  bookerVerified: z.boolean(),
+  publishedAt: z.string(),
+})
+
+export const openRoleListSchema = z.object({ roles: z.array(openRoleSchema) })
+
+/** `admin.openRoles.unpublish` */
+export const removeOpenRoleInput = z.object({ roleId: z.uuid(), reason: boardRemovalReasonSchema })
+
+export type OpenRole = z.infer<typeof openRoleSchema>
+export type BoardRemovalReason = z.infer<typeof boardRemovalReasonSchema>
 export type RoleRequirement = z.infer<typeof roleRequirementSchema>
 export type RoleRequirements = z.infer<typeof roleRequirementsSchema>
 export type Role = z.infer<typeof roleSchema>

@@ -13,14 +13,15 @@ import {
 
 import { callProcedure } from "../trpc/errors.js"
 import { bookerProcedure, router, verifiedBookerProcedure } from "../trpc/trpc.js"
-import { ProjectError } from "./errors.js"
 import {
   archiveProject,
   createProject,
   createRole,
   getProject,
   listProjects,
+  publishRole,
   roleFormOptions,
+  unpublishRole,
   updateProject,
   updateRole,
 } from "./service.js"
@@ -84,15 +85,19 @@ export const roleRouter = router({
       return callProcedure(() => updateRole(ctx.db, ctx.userId, input))
     }),
 
-  /**
-   * Publishing requires a professionally verified booker and opens with the M9 board.
-   */
-  publish: verifiedBookerProcedure.input(roleIdInput).mutation(() => {
-    return callProcedure(async () => {
-      throw new ProjectError(
-        "Publishing roles opens with the open-roles board",
-        "publish_unavailable",
-      )
-    })
-  }),
+  /** Puts the role on the open-roles board. Requires a professionally verified booker. */
+  publish: verifiedBookerProcedure
+    .input(roleIdInput)
+    .output(projectDetailSchema)
+    .mutation(({ ctx, input }) => {
+      return callProcedure(() => publishRole(ctx.db, ctx.userId, input.roleId))
+    }),
+
+  /** Open to any booker, so one whose approval lapsed can still withdraw a role. */
+  unpublish: bookerProcedure
+    .input(roleIdInput)
+    .output(projectDetailSchema)
+    .mutation(({ ctx, input }) => {
+      return callProcedure(() => unpublishRole(ctx.db, ctx.userId, input.roleId))
+    }),
 })

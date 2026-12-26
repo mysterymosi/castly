@@ -156,6 +156,12 @@ export const projects = pgTable(
   ],
 )
 
+/** Why ops took a role off the open-roles board. */
+export const boardRemovalReason = pgEnum("board_removal_reason", [
+  "fee_solicitation",
+  "policy_breach",
+])
+
 export const roles = pgTable(
   "roles",
   {
@@ -170,6 +176,8 @@ export const roles = pgTable(
      */
     brief: text("brief"),
     categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
+    /** Where the work is. Not the booker's own city: a Lagos booker may shoot in Abuja. */
+    cityId: uuid("city_id").references(() => cities.id, { onDelete: "set null" }),
     /** Structured brief keyed by attribute definition keys; soft ranking weights (TECH_SPEC §5.5). */
     requirements: jsonb("requirements")
       .$type<Record<string, unknown>>()
@@ -180,15 +188,22 @@ export const roles = pgTable(
     rateMin: numeric("rate_min", { precision: 12, scale: 2 }),
     rateMax: numeric("rate_max", { precision: 12, scale: 2 }),
     rateCurrency: text("rate_currency").notNull().default("NGN"),
-    /** Drives the open-roles board (M9). Stays false until `role.publish` ships (M7 + M9). */
+    /** Drives the open-roles board. Opt-in per role: only `role.publish` turns it on. */
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamptz("published_at"),
+    /** Set when ops takes the role off the board. The booker cannot publish it again. */
+    boardRemovedAt: timestamptz("board_removed_at"),
+    boardRemovedBy: uuid("board_removed_by").references(() => users.id, { onDelete: "set null" }),
+    boardRemovalReason: boardRemovalReason("board_removal_reason"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (table) => [
     index("roles_project_id_idx").on(table.projectId),
     index("roles_category_id_idx").on(table.categoryId),
+    index("roles_city_id_idx").on(table.cityId),
+    // The board: published roles, newest first. NULLS FIRST matches a plain ORDER BY … DESC.
+    index("roles_board_idx").on(table.publishedAt.desc().nullsFirst(), table.id.desc().nullsFirst()).where(sql`${table.isPublished}`),
     check("roles_name_not_blank", sql`btrim(${table.name}) <> ''`),
     check("roles_brief_not_blank", sql`${table.brief} IS NULL OR btrim(${table.brief}) <> ''`),
     check("roles_requirements_object", sql`jsonb_typeof(${table.requirements}) = 'object'`),
@@ -205,6 +220,11 @@ export const roles = pgTable(
     check(
       "roles_published_at_matches",
       sql`${table.isPublished} = (${table.publishedAt} IS NOT NULL)`,
+    ),
+    check(
+      "roles_board_removal",
+      sql`(${table.boardRemovedAt} IS NULL) = (${table.boardRemovalReason} IS NULL)
+        AND NOT (${table.isPublished} AND ${table.boardRemovedAt} IS NOT NULL)`,
     ),
   ],
 )

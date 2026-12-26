@@ -93,6 +93,10 @@ try {
   await expectRejected("roles_published_at_matches", () =>
     db`update roles set is_published = true where id = ${role.id}`,
   )
+  await expectRejected("roles_board_removal", () =>
+    db`update roles set is_published = true, published_at = now(), board_removed_at = now(),
+      board_removal_reason = 'fee_solicitation' where id = ${role.id}`,
+  )
   await expectRejected("roles_rate_range", () =>
     db`update roles set rate_min = 200000, rate_max = 100000 where id = ${role.id}`,
   )

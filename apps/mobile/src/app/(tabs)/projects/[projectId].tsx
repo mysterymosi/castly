@@ -1,5 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
-import { projectDetailSchema, projectTypeLabels, type ProjectDetail, type Role } from "@workspace/schema"
+import {
+  bookerProfileStateSchema,
+  projectDetailSchema,
+  projectTypeLabels,
+  type ProjectDetail,
+  type Role,
+} from "@workspace/schema"
 import { fontFamily } from "@workspace/ui-tokens"
 import { router, useLocalSearchParams } from "expo-router"
 import { useState } from "react"
@@ -18,12 +24,14 @@ import { scheduleOnRN } from "react-native-worklets"
 
 import { errorMessage } from "@/auth/session-provider"
 import { cacheProjectDetail } from "@/booker/project-cache"
+import { VerificationSheet } from "@/booker/verification-sheet"
 import { Button } from "@/components/ui/button"
 import { IconButton } from "@/components/ui/icon-button"
 import { Screen } from "@/components/ui/screen"
 import { ScreenHeader } from "@/components/ui/screen-header"
 import { Skeleton, SkeletonGroup, SkeletonHandoff, SkeletonLine } from "@/components/ui/skeleton"
 import { EmptyState, ErrorState } from "@/components/ui/states"
+import { Switch } from "@/components/ui/switch"
 import { useTokens } from "@/hooks/use-tokens"
 import { haptics } from "@/lib/haptics"
 import { FaceStack, Kicker, Pill, longDate, plural, roleFacts, roleStatus, useShortlistFaces } from "@/projects/ui"
@@ -75,12 +83,30 @@ function Header({ project, onOptions }: { project: ProjectDetail; onOptions: (()
   )
 }
 
+function boardCaption(role: Role) {
+  if (role.boardRemoval === "fee_solicitation") return "Removed by Castly for asking talent to pay."
+  if (role.boardRemoval) return "Removed by Castly for breaking our rules."
+  return role.isPublished ? "Talent can see this role." : "Off. Only you can see this role."
+}
+
 /**
  * One role: name and facts, its status, and who's on its shortlist, then its three actions: edit
- * the role (an icon), open its shortlist, and find talent for it in Discover. An archived project's roles
- * only open their shortlists.
+ * the role (an icon), open its shortlist, and find talent for it in Discover, and last whether it is
+ * on the open-roles board. An archived project's roles only open their shortlists.
  */
-function RoleCard({ role, projectName, editable }: { role: Role; projectName: string; editable: boolean }) {
+function RoleCard({
+  role,
+  projectName,
+  editable,
+  publishing,
+  onPublishedChange,
+}: {
+  role: Role
+  projectName: string
+  editable: boolean
+  publishing: boolean
+  onPublishedChange: (published: boolean) => void
+}) {
   const { color } = useTokens()
   const faces = useShortlistFaces(role.shortlistedCount > 0 ? role.shortlistId : null)
   const status = roleStatus(role)
@@ -159,6 +185,26 @@ function RoleCard({ role, projectName, editable }: { role: Role; projectName: st
           </View>
         ) : null}
       </View>
+      {editable ? (
+        <View className="border-border flex-row items-center border-t" style={{ gap: 12, paddingTop: 14 }}>
+          <View className="flex-1" style={{ gap: 2 }}>
+            <RNText style={{ fontFamily: fontFamily.bodySemibold, fontSize: 14, lineHeight: 18, color: color.text }}>
+              Open-roles board
+            </RNText>
+            <RNText style={{ fontFamily: fontFamily.body, fontSize: 13, lineHeight: 17, color: color.textMuted }}>
+              {boardCaption(role)}
+            </RNText>
+          </View>
+          <Switch
+            value={role.isPublished}
+            onValueChange={onPublishedChange}
+            disabled={publishing || !!role.boardRemoval}
+            accessibilityLabel={`Show ${role.name} on the open-roles board`}
+            accessibilityHint={boardCaption(role)}
+            testID={`role-publish-${role.id}`}
+          />
+        </View>
+      ) : null}
     </View>
   )
 }
@@ -283,6 +329,13 @@ export default function ProjectScreen() {
     trpcQuery.project.archive.mutationOptions({ onSuccess: cacheProjectDetail }),
   )
 
+  const profileQuery = useQuery(
+    trpcQuery.booker.getProfile.queryOptions(undefined, { select: bookerProfileStateSchema.parse }),
+  )
+  const publishRole = useMutation(trpcQuery.role.publish.mutationOptions({ onSuccess: cacheProjectDetail }))
+  const unpublishRole = useMutation(trpcQuery.role.unpublish.mutationOptions({ onSuccess: cacheProjectDetail }))
+  const [verificationOpen, setVerificationOpen] = useState(false)
+
   // The sticky bar: shown once the scroll passes the foot of the "Roles / Add role" row.
   const reduceMotion = useReducedMotion()
   const scrollY = useSharedValue(0)
@@ -327,6 +380,37 @@ export default function ProjectScreen() {
       haptics.error()
       Alert.alert("Couldn't archive the project", errorMessage(caught, "Try again in a moment."))
     }
+  }
+
+  async function setPublished(role: Role, published: boolean) {
+    try {
+      await (published ? publishRole : unpublishRole).mutateAsync({ roleId: role.id })
+      haptics.success()
+    } catch (caught) {
+      haptics.error()
+      Alert.alert(
+        published ? "Couldn't publish the role" : "Couldn't take the role down",
+        errorMessage(caught, "Try again in a moment."),
+        published
+          ? [{ text: "Edit role", onPress: () => openRole(role) }, { text: "OK", style: "cancel" }]
+          : undefined,
+      )
+    }
+  }
+
+  function onPublishedChange(role: Role, published: boolean) {
+    if (!published) return void setPublished(role, false)
+    // The API enforces this too; asking first saves a failed request.
+    const profile = profileQuery.data?.profile
+    if (profile && profile.verificationTier !== "professional") return setVerificationOpen(true)
+    Alert.alert(
+      "Show this role to talent?",
+      "Talent will see its name, brief, category, location, dates, rate and whether you're verified. Your name, company and project stay hidden, so check the brief doesn't mention them if this casting is confidential.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Publish", onPress: () => void setPublished(role, true) },
+      ],
+    )
   }
 
   function addRole() {
@@ -397,7 +481,14 @@ export default function ProjectScreen() {
               />
             ) : (
               project.roles.map((role) => (
-                <RoleCard key={role.id} role={role} projectName={project.name} editable={active} />
+                <RoleCard
+                  key={role.id}
+                  role={role}
+                  projectName={project.name}
+                  editable={active}
+                  publishing={publishRole.isPending || unpublishRole.isPending}
+                  onPublishedChange={(published) => onPublishedChange(role, published)}
+                />
               ))
             )}
           </View>
@@ -407,6 +498,12 @@ export default function ProjectScreen() {
           shown={barShown}
           progress={barProgress}
           onAddRole={active ? addRole : null}
+        />
+        <VerificationSheet
+          open={verificationOpen}
+          onClose={() => setVerificationOpen(false)}
+          profile={profileQuery.data?.profile ?? null}
+          action="publish roles"
         />
       </View>
     </SkeletonHandoff>

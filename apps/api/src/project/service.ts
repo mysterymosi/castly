@@ -19,10 +19,13 @@ import type {
 import { and, asc, count, desc, eq, inArray, min, sql } from "drizzle-orm"
 import type { z } from "zod"
 
+import { activeCities } from "../booker/service.js"
 import { requirementShapeError } from "../taxonomy/requirement-shape.js"
 import { ProjectError } from "./errors.js"
 
 type ProjectRow = typeof schema.projects.$inferSelect
+type RoleRow = typeof schema.roles.$inferSelect
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 type RoleFields = Omit<z.output<typeof createRoleInput>, "projectId">
 
 type ProjectStats = {
@@ -134,19 +137,22 @@ async function projectStats(db: Db, bookerId: string, projectIds: string[]) {
 
 async function loadRoles(db: Db, bookerId: string, projectId: string): Promise<Role[]> {
   const rows = await db
-    .select({ role: schema.roles, categoryName: schema.categories.name })
+    .select({ role: schema.roles, categoryName: schema.categories.name, cityName: schema.cities.name })
     .from(schema.roles)
     .leftJoin(schema.categories, eq(schema.roles.categoryId, schema.categories.id))
+    .leftJoin(schema.cities, eq(schema.roles.cityId, schema.cities.id))
     .where(eq(schema.roles.projectId, projectId))
     .orderBy(asc(schema.roles.createdAt))
   const stats = await roleStats(db, bookerId, rows.map((r) => r.role.id))
-  return rows.map(({ role, categoryName }) => ({
+  return rows.map(({ role, categoryName, cityName }) => ({
     id: role.id,
     projectId: role.projectId,
     name: role.name,
     brief: role.brief,
     categoryId: role.categoryId,
     categoryName,
+    cityId: role.cityId,
+    cityName,
     shootStartsOn: role.shootStartsOn,
     shootEndsOn: role.shootEndsOn,
     rateMin: role.rateMin === null ? null : Number(role.rateMin),
@@ -154,6 +160,7 @@ async function loadRoles(db: Db, bookerId: string, projectId: string): Promise<R
     rateCurrency: role.rateCurrency,
     requirements: role.requirements as RoleRequirements,
     isPublished: role.isPublished,
+    boardRemoval: role.boardRemovalReason,
     ...(stats.get(role.id) ?? NO_ROLE_STATS),
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
@@ -241,7 +248,10 @@ export async function updateProject(
   return detail(db, row!)
 }
 
-/** Idempotent. Archived projects drop out of the default list and become read-only. */
+/**
+ * Idempotent. Archived projects drop out of the default list and become read-only, and their
+ * roles come off the open-roles board.
+ */
 export async function archiveProject(
   db: Db,
   bookerId: string,
@@ -249,16 +259,24 @@ export async function archiveProject(
 ): Promise<ProjectDetail> {
   const project = await ownedProject(db, bookerId, projectId)
   if (project.status === "archived") return detail(db, project)
-  const [row] = await db
-    .update(schema.projects)
-    .set({ status: "archived", updatedAt: new Date() })
-    .where(eq(schema.projects.id, projectId))
-    .returning()
-  return detail(db, row!)
+  const archived = await db.transaction(async (tx) => {
+    // The project row is updated first: it is the lock `publishRole` waits on.
+    const [row] = await tx
+      .update(schema.projects)
+      .set({ status: "archived", updatedAt: new Date() })
+      .where(eq(schema.projects.id, projectId))
+      .returning()
+    await tx
+      .update(schema.roles)
+      .set({ isPublished: false, publishedAt: null, updatedAt: new Date() })
+      .where(and(eq(schema.roles.projectId, projectId), eq(schema.roles.isPublished, true)))
+    return row!
+  })
+  return detail(db, archived)
 }
 
 /** Active slugs for a taxonomy-backed attribute: the values a requirement may name. */
-async function taxonomySlugs(db: Db, key: TaxonomyAttributeKey): Promise<string[]> {
+async function taxonomySlugs(db: Pick<Db, "select">, key: TaxonomyAttributeKey): Promise<string[]> {
   const table = key === "languages" ? schema.languages : schema.accents
   const rows = await db.select({ slug: table.slug }).from(table).where(eq(table.active, true))
   return rows.map((row) => row.slug)
@@ -269,7 +287,7 @@ async function taxonomySlugs(db: Db, key: TaxonomyAttributeKey): Promise<string[
  * sensitive-tier attribute is only accepted on a role with a written brief (PRD §7.3.1): the
  * brief is the declared purpose that makes the sensitive requirement legitimate.
  */
-async function validateRequirements(db: Db, requirements: RoleRequirements, brief: string | null) {
+async function validateRequirements(db: Pick<Db, "select">, requirements: RoleRequirements, brief: string | null) {
   const keys = Object.keys(requirements)
   if (keys.length === 0) return
   const definitions = await db
@@ -304,7 +322,7 @@ async function validateRequirements(db: Db, requirements: RoleRequirements, brie
   }
 }
 
-async function assertCategory(db: Db, categoryId: string | null) {
+async function assertCategory(db: Pick<Db, "select">, categoryId: string | null) {
   if (categoryId === null) return
   const [category] = await db
     .select({ id: schema.categories.id })
@@ -314,11 +332,23 @@ async function assertCategory(db: Db, categoryId: string | null) {
   if (!category) throw new ProjectError("Choose a category from the list", "unknown_category")
 }
 
+async function assertCity(db: Pick<Db, "select">, cityId: string | null | undefined) {
+  if (!cityId) return
+  const [city] = await db
+    .select({ id: schema.cities.id })
+    .from(schema.cities)
+    .where(and(eq(schema.cities.id, cityId), eq(schema.cities.active, true)))
+    .limit(1)
+  if (!city) throw new ProjectError("Choose a city from the list", "unknown_city")
+}
+
 function roleValues(fields: RoleFields) {
   return {
     name: fields.name,
     brief: fields.brief,
     categoryId: fields.categoryId,
+    // Drizzle skips an undefined value, so an update without a city keeps the saved one.
+    cityId: fields.cityId,
     shootStartsOn: fields.shootStartsOn,
     shootEndsOn: fields.shootEndsOn,
     rateMin: fields.rateMin === null ? null : String(fields.rateMin),
@@ -335,9 +365,49 @@ export async function createRole(
   const project = await ownedProject(db, bookerId, input.projectId)
   assertEditable(project)
   await assertCategory(db, input.categoryId)
+  await assertCity(db, input.cityId)
   await validateRequirements(db, input.requirements, input.brief)
   await db.insert(schema.roles).values({ projectId: project.id, ...roleValues(input) })
   return detail(db, project)
+}
+
+/**
+ * The booker's own role and its project, with the project locked. Edits, publishing and archiving
+ * all take that lock, so none of them can act on a state another is changing. The role is read
+ * after the lock is held: read together, it could predate a change this waited for.
+ */
+async function lockOwnedRole(tx: Tx, bookerId: string, roleId: string) {
+  const [project] = await tx
+    .select()
+    .from(schema.projects)
+    .where(
+      and(
+        eq(schema.projects.bookerId, bookerId),
+        inArray(
+          schema.projects.id,
+          tx.select({ id: schema.roles.projectId }).from(schema.roles).where(eq(schema.roles.id, roleId)),
+        ),
+      ),
+    )
+    .for("update")
+  if (!project) throw new ProjectError("Role not found", "role_not_found")
+  const [role] = await tx.select().from(schema.roles).where(eq(schema.roles.id, roleId))
+  if (!role) throw new ProjectError("Role not found", "role_not_found")
+  return { project, role }
+}
+
+/** A role on the board always shows these three; dates and rate are optional (PRD §7.4). */
+function assertBoardReady(role: Pick<RoleRow, "brief" | "categoryId" | "cityId">) {
+  const missing = [
+    role.brief ? null : "a brief",
+    role.categoryId ? null : "a category",
+    role.cityId ? null : "a location",
+  ].filter((field) => field !== null)
+  if (missing.length === 0) return
+  throw new ProjectError(
+    `A role on the open-roles board needs ${new Intl.ListFormat("en").format(missing)}`,
+    "board_incomplete",
+  )
 }
 
 export async function updateRole(
@@ -345,21 +415,57 @@ export async function updateRole(
   bookerId: string,
   input: z.output<typeof updateRoleInput>,
 ): Promise<ProjectDetail> {
-  const [owned] = await db
-    .select({ project: schema.projects })
-    .from(schema.roles)
-    .innerJoin(schema.projects, eq(schema.roles.projectId, schema.projects.id))
-    .where(and(eq(schema.roles.id, input.roleId), eq(schema.projects.bookerId, bookerId)))
-    .limit(1)
-  if (!owned) throw new ProjectError("Role not found", "role_not_found")
-  assertEditable(owned.project)
-  await assertCategory(db, input.categoryId)
-  await validateRequirements(db, input.requirements, input.brief)
-  await db
-    .update(schema.roles)
-    .set({ ...roleValues(input), updatedAt: new Date() })
-    .where(eq(schema.roles.id, input.roleId))
-  return detail(db, owned.project)
+  const project = await db.transaction(async (tx) => {
+    const owned = await lockOwnedRole(tx, bookerId, input.roleId)
+    assertEditable(owned.project)
+    await assertCategory(tx, input.categoryId)
+    await assertCity(tx, input.cityId)
+    await validateRequirements(tx, input.requirements, input.brief)
+    if (owned.role.isPublished) {
+      assertBoardReady({ ...input, cityId: input.cityId === undefined ? owned.role.cityId : input.cityId })
+    }
+    await tx
+      .update(schema.roles)
+      .set({ ...roleValues(input), updatedAt: new Date() })
+      .where(eq(schema.roles.id, input.roleId))
+    return owned.project
+  })
+  return detail(db, project)
+}
+
+/** Idempotent: a role already on the board keeps its first publish time. */
+export async function publishRole(db: Db, bookerId: string, roleId: string): Promise<ProjectDetail> {
+  const project = await db.transaction(async (tx) => {
+    const owned = await lockOwnedRole(tx, bookerId, roleId)
+    assertEditable(owned.project)
+    if (owned.role.boardRemovedAt) {
+      throw new ProjectError("Castly removed this role from the open-roles board", "removed_from_board")
+    }
+    assertBoardReady(owned.role)
+    if (!owned.role.isPublished) {
+      await tx
+        .update(schema.roles)
+        .set({ isPublished: true, publishedAt: new Date(), updatedAt: new Date() })
+        .where(eq(schema.roles.id, roleId))
+    }
+    return owned.project
+  })
+  return detail(db, project)
+}
+
+/** Idempotent. */
+export async function unpublishRole(db: Db, bookerId: string, roleId: string): Promise<ProjectDetail> {
+  const project = await db.transaction(async (tx) => {
+    const owned = await lockOwnedRole(tx, bookerId, roleId)
+    if (owned.role.isPublished) {
+      await tx
+        .update(schema.roles)
+        .set({ isPublished: false, publishedAt: null, updatedAt: new Date() })
+        .where(eq(schema.roles.id, roleId))
+    }
+    return owned.project
+  })
+  return detail(db, project)
 }
 
 /** Choices for the role form: active categories and active attributes requirements may use. */
@@ -388,5 +494,5 @@ export async function roleFormOptions(db: Db): Promise<RoleFormOptions> {
       return [{ ...a, tier: a.tier, options: options ?? null }]
     }),
   )
-  return { categories, attributes: resolved.flat() }
+  return { categories, cities: await activeCities(db), attributes: resolved.flat() }
 }

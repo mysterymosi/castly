@@ -75,8 +75,8 @@ export default function RoleFormScreen() {
 }
 
 /**
- * The role sheet, laid out like the new-project one: name, category, the brief, then the shoot
- * window and day rate. Fields start from the saved role once, at mount: a background refetch of the
+ * The role sheet, laid out like the new-project one: name, category, location, the brief, then the
+ * shoot window and day rate. Fields start from the saved role once, at mount: a background refetch of the
  * project never overwrites what the booker is typing.
  */
 function RoleForm({
@@ -97,6 +97,7 @@ function RoleForm({
   const [name, setName] = useState(role?.name ?? "")
   const [brief, setBrief] = useState(role?.brief ?? "")
   const [categoryId, setCategoryId] = useState<string | null>(role?.categoryId ?? null)
+  const [cityId, setCityId] = useState<string | null>(role?.cityId ?? null)
   const [startsOn, setStartsOn] = useState<string | null>(role?.shootStartsOn ?? null)
   const [endsOn, setEndsOn] = useState<string | null>(role?.shootEndsOn ?? null)
   const [datesOpen, setDatesOpen] = useState(false)
@@ -138,6 +139,7 @@ function RoleForm({
       name: name.trim(),
       brief: brief.trim() || null,
       categoryId,
+      cityId,
       shootStartsOn: startsOn,
       shootEndsOn: endsOn,
       rateMin,
@@ -208,6 +210,24 @@ function RoleForm({
                 onPress={() => {
                   haptics.selection()
                   setCategoryId(categoryId === category.id ? null : category.id)
+                }}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Kicker size={11}>Location · optional</Kicker>
+          <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Location">
+            {options.cities.map((city) => (
+              <ChoiceChip
+                key={city.id}
+                label={city.name}
+                testID={`role-city-${city.slug}`}
+                selected={cityId === city.id}
+                onPress={() => {
+                  haptics.selection()
+                  setCityId(cityId === city.id ? null : city.id)
                 }}
               />
             ))}

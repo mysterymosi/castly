@@ -12,6 +12,8 @@
 
 ### 9.1 Publish toggle
 
+**Status:** Built; device path pending a manual run. `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role; the ops page follows in 9.8. Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
+
 `role.publish` / `unpublish`. Default off. Published role shows brief, category, location, shoot window, rate range if given, booker verification status.
 
 Admin can unpublish a brief that solicits fees.

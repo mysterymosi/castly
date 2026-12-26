@@ -14,6 +14,7 @@ import {
   professionalQueueSchema,
   rankingSettingsSchema,
   rankingSettingUpdateInput,
+  removeOpenRoleInput,
   reviewProfessionalVerificationInput,
   updateVerticalWeightInput,
   verticalWeightsStateSchema,
@@ -21,6 +22,7 @@ import {
 
 import { listVerticalWeights, setVerticalWeight } from "../booker/vertical-weights.js"
 import { listProfessionalVerifications, reviewProfessionalVerification } from "../booker/professional-review.js"
+import { removeFromBoard } from "../open-role/service.js"
 import { callProcedure } from "../trpc/errors.js"
 import { inspectorBooker, inspectSession, runInspectorDeck, searchBookers } from "./deck-inspector.js"
 import { listRankingSettings, updateRankingSetting } from "./ranking-settings.js"
@@ -59,6 +61,14 @@ export const adminRouter = router({
       .input(adminBookerSearchInput)
       .output(adminBookerSearchSchema)
       .query(({ ctx, input }) => callProcedure(() => searchBookers(ctx.db, input.query))),
+  }),
+
+  openRoles: router({
+    /** Takes a role off the board for good, e.g. one that asks talent for a fee. */
+    unpublish: adminProcedure
+      .input(removeOpenRoleInput)
+      .output(healthSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => removeFromBoard(ctx.db, ctx.userId, input))),
   }),
 
   sensitiveAudit: router({

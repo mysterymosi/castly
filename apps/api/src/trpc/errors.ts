@@ -86,6 +86,7 @@ const adminCode = {
   audit_cursor_not_found: "BAD_REQUEST",
   booker_not_found: "NOT_FOUND",
   invalid_ranking_setting: "BAD_REQUEST",
+  role_not_on_board: "CONFLICT",
   verification_not_pending: "CONFLICT",
   verification_self_review: "PRECONDITION_FAILED",
   verification_manual_decision: "BAD_REQUEST",
@@ -99,7 +100,9 @@ const projectCode = {
   unknown_category: "BAD_REQUEST",
   invalid_requirement: "BAD_REQUEST",
   sensitive_requires_brief: "BAD_REQUEST",
-  publish_unavailable: "FORBIDDEN",
+  unknown_city: "BAD_REQUEST",
+  board_incomplete: "PRECONDITION_FAILED",
+  removed_from_board: "FORBIDDEN",
 } as const
 
 const matchCode = {

@@ -22,7 +22,7 @@ const _sameTypes = (t: DbProjectType): ProjectType => t
 const _sameTypesBack = (t: ProjectType): DbProjectType => t
 void [_sameVerticals, _sameVerticalsBack, _sameTypes, _sameTypesBack]
 
-async function activeCities(db: Db) {
+export async function activeCities(db: Db) {
   return db
     .select({ id: schema.cities.id, name: schema.cities.name, slug: schema.cities.slug })
     .from(schema.cities)
