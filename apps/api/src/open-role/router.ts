@@ -1,8 +1,8 @@
-import { browseOpenRolesInput, openRoleListSchema, raiseHandOutput, roleIdInput } from "@workspace/schema"
+import { browseOpenRolesInput, openRoleListSchema, raiseHandOutput, roleIdInput, whosHiringSchema } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
 import { router, talentProcedure } from "../trpc/trpc.js"
-import { browseOpenRoles, raiseHand } from "./service.js"
+import { browseOpenRoles, raiseHand, whosHiring } from "./service.js"
 
 /** The open-roles board, as talent sees it (PRD §7.4). */
 export const openRoleRouter = router({
@@ -20,4 +20,9 @@ export const openRoleRouter = router({
     .mutation(({ ctx, input }) => {
       return callProcedure(() => raiseHand(ctx.db, ctx.userId, input.roleId))
     }),
+
+  /** Proof of demand: totals by kind of booker, with no one to contact. */
+  whosHiring: talentProcedure
+    .output(whosHiringSchema)
+    .query(({ ctx }) => callProcedure(() => whosHiring(ctx.db, ctx.userId))),
 })

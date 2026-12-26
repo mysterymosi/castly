@@ -1,6 +1,6 @@
 import { RAISE_WEEKLY_CAP_KEY, raiseWeeklyCapFromRows } from "@workspace/core"
 import { schema, type Db } from "@workspace/db"
-import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, removeOpenRoleInput } from "@workspace/schema"
+import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, removeOpenRoleInput, WhosHiring } from "@workspace/schema"
 import { and, asc, desc, eq, exists, gt, inArray, lt, ne, not, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
@@ -10,8 +10,10 @@ import { OpenRoleError } from "./errors.js"
 
 const {
   blocks,
+  bookerProfiles,
   categories,
   cities,
+  deckSessions,
   projects,
   raisedHands,
   rankingWeights,
@@ -25,6 +27,7 @@ const {
 type Reader = Pick<Db, "select">
 
 const RAISE_WINDOW_DAYS = 7
+const HIRING_WINDOW_DAYS = 7
 const DAY_MS = 86_400_000
 
 /** The talent's city and categories. Both may be empty: talent mode comes before a profile. */
@@ -223,6 +226,47 @@ export async function raiseHand(db: Db, talentId: string, roleId: string) {
     await tx.insert(raisedHands).values({ talentId, roleId })
     return { raises: await raiseAllowance(tx, talentId) }
   })
+}
+
+/**
+ * How many bookers of each kind opened a deck in the last week. The app opens one whenever it is
+ * used as a booker, so this is booker activity; `users.last_active_at` also moves when the same
+ * person uses their talent side. Only approved bookers count: anyone can turn booker mode on, but
+ * only they can send an interest. Names nobody, because no booker has agreed to be listed.
+ */
+export async function whosHiring(db: Db, talentId: string): Promise<WhosHiring> {
+  const active = sql<number>`count(*)::int`
+  const verticals = await db
+    .select({ vertical: bookerProfiles.vertical, active })
+    .from(bookerProfiles)
+    .innerJoin(users, eq(users.id, bookerProfiles.userId))
+    .where(
+      and(
+        eq(users.status, "active"),
+        ne(bookerProfiles.userId, talentId),
+        exists(
+          db
+            .select({ id: verifications.id })
+            .from(verifications)
+            .where(activeProfessionalApproval(bookerProfiles.userId)),
+        ),
+        exists(
+          db
+            .select({ id: deckSessions.id })
+            .from(deckSessions)
+            .where(
+              and(
+                eq(deckSessions.bookerId, bookerProfiles.userId),
+                gt(deckSessions.startedAt, sql`now() - make_interval(days => ${HIRING_WINDOW_DAYS})`),
+              ),
+            ),
+        ),
+      ),
+    )
+    .groupBy(bookerProfiles.vertical)
+    // "Other" last whatever its size; ties keep the enum's order.
+    .orderBy(sql`${bookerProfiles.vertical} = 'other'`, desc(active), asc(bookerProfiles.vertical))
+  return { verticals }
 }
 
 /** Ops takedown. The role and its project stay; only the board listing goes, and stays gone. */

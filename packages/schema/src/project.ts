@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { projectTypeSchema } from "./booker"
+import { bookerVerticalSchema, projectTypeSchema } from "./booker"
 
 const MONEY_MAX = 9_999_999_999.99 // numeric(12, 2)
 
@@ -215,11 +215,20 @@ export const openRoleListSchema = z.object({
   mine: z.object({ categories: z.array(z.string()), city: z.string().nullable() }),
 })
 
+/**
+ * `openRole.whosHiring`: how many verified bookers of each kind used Castly this week. Totals only,
+ * so a talent can see demand without learning who to contact (PRD §7.4).
+ */
+export const whosHiringSchema = z.object({
+  verticals: z.array(z.object({ vertical: bookerVerticalSchema, active: z.number().int().positive() })),
+})
+
 /** `admin.openRoles.unpublish` */
 export const removeOpenRoleInput = z.object({ roleId: z.uuid(), reason: boardRemovalReasonSchema })
 
 export type OpenRole = z.infer<typeof openRoleSchema>
 export type OpenRoleList = z.infer<typeof openRoleListSchema>
+export type WhosHiring = z.infer<typeof whosHiringSchema>
 export type RaiseAllowance = z.infer<typeof raiseAllowanceSchema>
 export type BoardRemovalReason = z.infer<typeof boardRemovalReasonSchema>
 export type RoleRequirement = z.infer<typeof roleRequirementSchema>

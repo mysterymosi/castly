@@ -23,6 +23,23 @@ export const bookerVerticalLabels: Record<(typeof bookerVerticals)[number], stri
   other: "Other",
 }
 
+const bookerVerticalNouns: Record<(typeof bookerVerticals)[number], [one: string, many: string]> = {
+  casting_director: ["casting director", "casting directors"],
+  producer: ["producer", "producers"],
+  director: ["director", "directors"],
+  brand_or_agency: ["brand or agency", "brands or agencies"],
+  event_planner: ["event planner", "event planners"],
+  photographer: ["photographer", "photographers"],
+  content_creator: ["content creator", "content creators"],
+  other: ["other booker", "other bookers"],
+}
+
+/** "3 casting directors": how many bookers do this kind of work. */
+export function bookerCountLabel(vertical: (typeof bookerVerticals)[number], count: number) {
+  const [one, many] = bookerVerticalNouns[vertical]
+  return `${count} ${count === 1 ? one : many}`
+}
+
 /** Mirrors the `project_type` enum. */
 export const projectTypes = [
   "film",

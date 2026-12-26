@@ -1,5 +1,5 @@
-import { keepPreviousData, useInfiniteQuery, useMutation } from "@tanstack/react-query"
-import type { OpenRole, RaiseAllowance } from "@workspace/schema"
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query"
+import { bookerCountLabel, type OpenRole, type RaiseAllowance, type WhosHiring } from "@workspace/schema"
 import { router, useFocusEffect } from "expo-router"
 import { useCallback, useState } from "react"
 import { ActivityIndicator, Alert, FlatList, Pressable, View } from "react-native"
@@ -93,6 +93,27 @@ function RoleCard({
   )
 }
 
+/** Proof of demand (PRD §7.4). Facts to read, not links: a talent can't contact a booker from here. */
+function WhosHiringPanel({ verticals }: WhosHiring) {
+  return (
+    <View className="gap-2 pb-1">
+      <View className="gap-1">
+        <Text variant="title-sm" accessibilityRole="header">
+          Who&apos;s hiring
+        </Text>
+        <Text variant="footnote" tone="muted">
+          Verified bookers who looked at talent this week.
+        </Text>
+      </View>
+      <View className="flex-row flex-wrap gap-2">
+        {verticals.map(({ vertical, active }) => (
+          <Tag key={vertical} label={bookerCountLabel(vertical, active)} />
+        ))}
+      </View>
+    </View>
+  )
+}
+
 /**
  * The open-roles board (PRD §7.4): what verified bookers have chosen to show talent. Opens on the
  * talent's own categories and city; each chip turns one of those limits off. Raising a hand is one
@@ -116,6 +137,8 @@ export default function OpenRolesScreen() {
       }
     )
   )
+  // An extra: if it fails, the board simply shows without it.
+  const hiring = useQuery(trpcQuery.openRole.whosHiring.queryOptions(undefined, { enabled: isTalent }))
   const raise = useMutation(
     trpcQuery.openRole.raiseHand.mutationOptions({
       // Awaited, so the button stays busy until the card itself says the hand is raised.
@@ -141,7 +164,11 @@ export default function OpenRolesScreen() {
       void queryClient.invalidateQueries(trpcQuery.openRole.pathFilter(), { cancelRefetch: false })
     }, [])
   )
-  const pull = usePullToRefresh(list.refetch)
+  const { refetch: refetchRoles } = list
+  const { refetch: refetchHiring } = hiring
+  const pull = usePullToRefresh(
+    useCallback(() => Promise.all([refetchRoles(), refetchHiring()]), [refetchRoles, refetchHiring])
+  )
 
   if (!isTalent) {
     return (
@@ -159,6 +186,7 @@ export default function OpenRolesScreen() {
 
   const mine = list.data?.pages[0]?.mine
   const raises = list.data?.pages[0]?.raises
+  const verticals = hiring.data?.verticals ?? []
   const roles = list.data?.pages.flatMap((page) => page.roles) ?? []
   const limited = !!mine && ((!allCategories && mine.categories.length > 0) || (!anywhere && !!mine.city))
   const unset = mine
@@ -228,8 +256,9 @@ export default function OpenRolesScreen() {
                 if (list.hasNextPage && !list.isFetching && !list.isFetchNextPageError) void list.fetchNextPage()
               }}
               ListHeaderComponent={
-                unset || list.isRefetchError || (raises && roles.length > 0) ? (
+                unset || list.isRefetchError || verticals.length > 0 || (raises && roles.length > 0) ? (
                   <View className="gap-3">
+                    {verticals.length > 0 ? <WhosHiringPanel verticals={verticals} /> : null}
                     {raises && roles.length > 0 ? (
                       <Text variant="footnote" tone="muted">
                         {allowanceText(raises)}

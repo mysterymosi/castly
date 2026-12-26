@@ -48,6 +48,8 @@ Non-zero weight from `ranking_weights`. Talent with a raised hand for the **acti
 
 ### 9.5 Who's hiring
 
+**Status:** Done. Checked on the iOS simulator (nobody active, active with and without roles on the board, tapping a total does nothing). `openRole.whosHiring` (`talent`) returns the number of active bookers per vertical, and nothing that names one, because no booker has agreed to be listed. Active means they opened a deck in the last 7 days; `users.last_active_at` is not used because it also moves when the same person uses their talent side. Counts only bookers with a current professional approval, and leaves out suspended accounts and the caller. Largest first, "other" last. Mobile: a "Who's hiring" panel at the top of the Roles tab, hidden when nobody is active. No migration. Tests: `src/open-role/whos-hiring.integration.test.ts`, `packages/schema/src/booker.test.ts`.
+
 Recently active bookers by vertical. No contact, no profile deep-link that starts a chat.
 
 **Acceptance.** Talent can see that casting directors are active this week; tapping one does not open messaging.

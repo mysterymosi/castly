@@ -553,7 +553,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 - `openRole.browse` filters to the talent's categories and location by default.
 - `openRole.raiseHand` enforces the weekly cap (default 5) in a transaction, writes `raised_hands`, and thereby sets the `raisedHandFlag` input to §7.2 scoring.
 - **A guard in the subscription service forbids any plan from granting extra or boosted raises** (§7.4, §3.3). Encoded as a test, not just a policy.
-- `whosHiring` returns recently active bookers by vertical with no contact affordance.
+- `whosHiring` returns how many approved bookers of each vertical opened a deck in the last 7 days. Totals only: no names and no contact affordance.
 
 ---
 
