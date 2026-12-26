@@ -12,7 +12,7 @@
 
 ### 9.1 Publish toggle
 
-**Status:** Built; device path pending a manual run. `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role; the ops page follows in 9.8. Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
+**Status:** Done. Checked on the iOS simulator (publish, unpublish, missing fields, removed role, verification prompt). `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role; the ops page follows in 9.8. Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
 
 `role.publish` / `unpublish`. Default off. Published role shows brief, category, location, shoot window, rate range if given, booker verification status.
 
@@ -21,6 +21,8 @@ Admin can unpublish a brief that solicits fees.
 **Acceptance.** Unpublished roles do not appear on the board. Publishing requires verified booker. Confidential default remains off for new roles.
 
 ### 9.2 Board for talent
+
+**Status:** Done. Checked on the iOS simulator (default and widened filters, brief, paging, empty states). `openRole.browse` takes `categories: mine | all` and `location: mine | anywhere`, both `mine` by default, and pages by publish time and id. `mine` is resolved on the server; an unset city or no categories turns that filter off. A category also matches its parent, as role decks do. Leaves out the caller's own roles and any booker across a block. Mobile: a Roles tab in talent mode (`app/(tabs)/open-roles.tsx`) with a chip for each filter. Tests: `src/open-role/browse.integration.test.ts`.
 
 `openRole.browse` defaults to the talent's categories and city, with light extra filters.
 

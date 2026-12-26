@@ -54,6 +54,14 @@ export function nairaCompact(amount: number) {
   return `₦${amount}`
 }
 
+/** "₦150k – ₦300k", "From ₦150k", "Up to ₦300k"; null when neither end is set. */
+export function rateRange(min: number | null, max: number | null) {
+  if (min !== null && max !== null) return `${nairaCompact(min)} – ${nairaCompact(max)}`
+  if (min !== null) return `From ${nairaCompact(min)}`
+  if (max !== null) return `Up to ${nairaCompact(max)}`
+  return null
+}
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** Category, gender and playing age, from the role and its requirements: "ACTORS · FEMALE · PLAYS 25–30". */

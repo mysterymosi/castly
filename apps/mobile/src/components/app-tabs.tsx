@@ -8,7 +8,7 @@ import { useActiveMode } from "@/mode/active-mode"
 
 /**
  * The system tab bar (Liquid Glass on iOS 26, Material on Android), tinted to the brand. One mode's
- * tabs at a time: talent sees Inbox and Studio; bookers Discover, Projects, Inbox and Profile.
+ * tabs at a time: talent sees Roles, Inbox and Studio; bookers Discover, Projects, Inbox and Profile.
  * Studio and Profile hold the mode switch and Settings. Hidden tabs can't be navigated to, so a
  * mode's screens stay out of the other mode entirely. The web build draws its own bar: see
  * `app-tabs.web.tsx`.
@@ -47,6 +47,12 @@ export default function AppTabs() {
 
       <NativeTabs.Trigger name="projects" listeners={tabListeners} hidden={talent}>
         <NativeTabs.Trigger.Label>Projects</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon src={tabIcons.projects} renderingMode="template" />
+      </NativeTabs.Trigger>
+
+      {/* Shares the Projects icon: the two never show together. */}
+      <NativeTabs.Trigger name="open-roles" listeners={tabListeners} hidden={!talent}>
+        <NativeTabs.Trigger.Label>Roles</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon src={tabIcons.projects} renderingMode="template" />
       </NativeTabs.Trigger>
 

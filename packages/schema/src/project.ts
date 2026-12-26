@@ -179,12 +179,31 @@ export const openRoleSchema = z.object({
   publishedAt: z.string(),
 })
 
-export const openRoleListSchema = z.object({ roles: z.array(openRoleSchema) })
+/** Where a page of the board left off: the last role's publish time and id. */
+export const openRoleCursorSchema = z.object({ publishedAt: z.iso.datetime(), roleId: z.uuid() })
+
+/** `openRole.browse`: the talent's own categories and city unless they widen either. */
+export const browseOpenRolesInput = z
+  .object({
+    categories: z.enum(["mine", "all"]).default("mine"),
+    location: z.enum(["mine", "anywhere"]).default("mine"),
+    cursor: openRoleCursorSchema.optional(),
+    limit: z.number().int().min(1).max(50).default(20),
+  })
+  .prefault({})
+
+export const openRoleListSchema = z.object({
+  roles: z.array(openRoleSchema),
+  nextCursor: openRoleCursorSchema.nullable(),
+  /** What "mine" stands for. An unset city or no categories means that filter does nothing. */
+  mine: z.object({ categories: z.array(z.string()), city: z.string().nullable() }),
+})
 
 /** `admin.openRoles.unpublish` */
 export const removeOpenRoleInput = z.object({ roleId: z.uuid(), reason: boardRemovalReasonSchema })
 
 export type OpenRole = z.infer<typeof openRoleSchema>
+export type OpenRoleList = z.infer<typeof openRoleListSchema>
 export type BoardRemovalReason = z.infer<typeof boardRemovalReasonSchema>
 export type RoleRequirement = z.infer<typeof roleRequirementSchema>
 export type RoleRequirements = z.infer<typeof roleRequirementsSchema>
