@@ -56,6 +56,8 @@ Recently active bookers by vertical. No contact, no profile deep-link that start
 
 ### 9.6 Unsellable guard
 
+**Status:** Done. No screen changed, so there was nothing to check on the simulator. `can(user, feature)` in `packages/core/src/entitlements.ts` is the stub M10 builds on; `PLANS` is empty until then. It refuses any feature about raises, hands or open roles, whatever a plan says, matching on words so a renamed perk is refused too. Tests also fail if a real plan lists one, if a paid boost changes what a raised hand adds (or the reverse), or if the code that counts raises mentions plans, subscriptions or boosts. Each test was seen to fail with the rule broken on purpose. The weekly cap for everyone stays an ops setting. Tests: `packages/core/src/entitlements.test.ts`, `apps/api/src/open-role/unsellable.guard.test.ts` (both run without a database).
+
 In the entitlement/subscription module (stub if M10 not done): **no plan grants extra raises or boosted raises**. Encoded as a test that will keep failing if M10 adds a feature flag that violates it.
 
 **Acceptance.** A test constructs a hypothetical `plan = 'pro'` with `extra_raises: 10` and `can(user, 'extra_open_role_raises')` is false. M10 must not weaken this test.
