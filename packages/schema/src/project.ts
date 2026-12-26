@@ -177,7 +177,22 @@ export const openRoleSchema = z.object({
   /** The booker holds a current professional approval. */
   bookerVerified: z.boolean(),
   publishedAt: z.string(),
+  /**
+   * Whether this talent has raised a hand, can, or can't because the role is outside their
+   * categories: the role's deck only holds talent in its category.
+   */
+  hand: z.enum(["available", "raised", "other_category"]),
 })
+
+/** The talent's allowance over any 7 days. `nextAt` is when one frees up, once none are left. */
+export const raiseAllowanceSchema = z.object({
+  cap: z.number().int(),
+  left: z.number().int(),
+  nextAt: z.iso.datetime().nullable(),
+})
+
+/** `openRole.raiseHand` */
+export const raiseHandOutput = z.object({ raises: raiseAllowanceSchema })
 
 /** Where a page of the board left off: the last role's publish time and id. */
 export const openRoleCursorSchema = z.object({ publishedAt: z.iso.datetime(), roleId: z.uuid() })
@@ -195,6 +210,7 @@ export const browseOpenRolesInput = z
 export const openRoleListSchema = z.object({
   roles: z.array(openRoleSchema),
   nextCursor: openRoleCursorSchema.nullable(),
+  raises: raiseAllowanceSchema,
   /** What "mine" stands for. An unset city or no categories means that filter does nothing. */
   mine: z.object({ categories: z.array(z.string()), city: z.string().nullable() }),
 })
@@ -204,6 +220,7 @@ export const removeOpenRoleInput = z.object({ roleId: z.uuid(), reason: boardRem
 
 export type OpenRole = z.infer<typeof openRoleSchema>
 export type OpenRoleList = z.infer<typeof openRoleListSchema>
+export type RaiseAllowance = z.infer<typeof raiseAllowanceSchema>
 export type BoardRemovalReason = z.infer<typeof boardRemovalReasonSchema>
 export type RoleRequirement = z.infer<typeof roleRequirementSchema>
 export type RoleRequirements = z.infer<typeof roleRequirementsSchema>

@@ -60,6 +60,7 @@ import { ApertureIcon } from "phosphor-react-native/src/icons/Aperture"
 import { DotsThreeIcon } from "phosphor-react-native/src/icons/DotsThree"
 import { NotePencilIcon } from "phosphor-react-native/src/icons/NotePencil"
 import { MicrophoneIcon } from "phosphor-react-native/src/icons/Microphone"
+import { HandPalmIcon } from "phosphor-react-native/src/icons/HandPalm"
 import { MagnifyingGlassIcon } from "phosphor-react-native/src/icons/MagnifyingGlass"
 import { View } from "react-native"
 
@@ -131,6 +132,7 @@ const icons = {
   note: NotePencilIcon,
   mic: MicrophoneIcon,
   search: MagnifyingGlassIcon,
+  hand: HandPalmIcon,
 } as const satisfies Record<string, PhosphorIcon>
 
 export type IconName = keyof typeof icons

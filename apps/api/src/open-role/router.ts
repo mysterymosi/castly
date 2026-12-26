@@ -1,8 +1,8 @@
-import { browseOpenRolesInput, openRoleListSchema } from "@workspace/schema"
+import { browseOpenRolesInput, openRoleListSchema, raiseHandOutput, roleIdInput } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
 import { router, talentProcedure } from "../trpc/trpc.js"
-import { browseOpenRoles } from "./service.js"
+import { browseOpenRoles, raiseHand } from "./service.js"
 
 /** The open-roles board, as talent sees it (PRD §7.4). */
 export const openRoleRouter = router({
@@ -11,5 +11,13 @@ export const openRoleRouter = router({
     .output(openRoleListSchema)
     .query(({ ctx, input }) => {
       return callProcedure(() => browseOpenRoles(ctx.db, ctx.userId, input))
+    }),
+
+  /** One tap, no message. Lifts the talent in that role's deck; the booker owes no reply. */
+  raiseHand: talentProcedure
+    .input(roleIdInput)
+    .output(raiseHandOutput)
+    .mutation(({ ctx, input }) => {
+      return callProcedure(() => raiseHand(ctx.db, ctx.userId, input.roleId))
     }),
 })

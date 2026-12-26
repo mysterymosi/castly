@@ -15,6 +15,7 @@ const groups = [
     title: "Fairness (stage 3)",
     body: "Exposure penalty, exploration slots and diversity spacing, applied after scoring.",
   },
+  { id: "openRoles", title: "Open roles", body: "Limits on the talent board. Applies at once." },
 ] as const
 
 /** `ranking_weights`, editable live (TECH_SPEC §19). */

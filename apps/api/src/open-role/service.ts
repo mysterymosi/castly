@@ -1,15 +1,34 @@
+import { RAISE_WEEKLY_CAP_KEY, raiseWeeklyCapFromRows } from "@workspace/core"
 import { schema, type Db } from "@workspace/db"
-import type { browseOpenRolesInput, OpenRoleList, removeOpenRoleInput } from "@workspace/schema"
-import { and, asc, desc, eq, exists, inArray, lt, ne, not, or } from "drizzle-orm"
+import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, removeOpenRoleInput } from "@workspace/schema"
+import { and, asc, desc, eq, exists, gt, inArray, lt, ne, not, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { AdminError } from "../admin/errors.js"
 import { activeProfessionalApproval } from "../booker/verification.js"
+import { OpenRoleError } from "./errors.js"
 
-const { blocks, categories, cities, projects, roles, talentCategories, talentProfiles, users, verifications } = schema
+const {
+  blocks,
+  categories,
+  cities,
+  projects,
+  raisedHands,
+  rankingWeights,
+  roles,
+  talentCategories,
+  talentProfiles,
+  users,
+  verifications,
+} = schema
+
+type Reader = Pick<Db, "select">
+
+const RAISE_WINDOW_DAYS = 7
+const DAY_MS = 86_400_000
 
 /** The talent's city and categories. Both may be empty: talent mode comes before a profile. */
-async function talentScope(db: Db, talentId: string) {
+async function talentScope(db: Reader, talentId: string) {
   const [[profile], own] = await Promise.all([
     db
       .select({ cityId: cities.id, cityName: cities.name })
@@ -32,18 +51,11 @@ async function talentScope(db: Db, talentId: string) {
 }
 
 /**
- * Published roles, newest first, in the talent's own categories and city unless they widen either.
- * Leaves out roles whose category or city was deleted, a suspended booker's roles, the caller's
- * own (one account can be both talent and booker), and any across a block in either direction.
+ * Which roles this talent's board can hold, for a query on `roles` joined to `projects` and
+ * `users` (the booker). Leaves out a suspended booker's roles, the talent's own (one account can
+ * be both talent and booker), any across a block in either direction, and finished shoots.
  */
-export async function browseOpenRoles(
-  db: Db,
-  talentId: string,
-  input: z.output<typeof browseOpenRolesInput>,
-): Promise<OpenRoleList> {
-  const scope = await talentScope(db, talentId)
-  const { cursor } = input
-  const after = cursor ? new Date(cursor.publishedAt) : null
+function onBoardFor(db: Reader, talentId: string) {
   const blocked = db
     .select({ id: blocks.blockerId })
     .from(blocks)
@@ -53,6 +65,56 @@ export async function browseOpenRoles(
         and(eq(blocks.blockerId, projects.bookerId), eq(blocks.blockedId, talentId)),
       ),
     )
+  const lastDay = sql`coalesce(${roles.shootEndsOn}, ${roles.shootStartsOn})`
+  return and(
+    eq(roles.isPublished, true),
+    eq(users.status, "active"),
+    ne(projects.bookerId, talentId),
+    not(exists(blocked)),
+    sql`(${lastDay} is null or ${lastDay} >= (now() at time zone 'Africa/Lagos')::date)`,
+  )
+}
+
+/** The cap is read fresh, not cached: ops lower it to stop spam, which can't wait. */
+async function raiseAllowance(db: Reader, talentId: string): Promise<RaiseAllowance> {
+  const rows = await db
+    .select({ key: rankingWeights.key, value: rankingWeights.value })
+    .from(rankingWeights)
+    .where(eq(rankingWeights.key, RAISE_WEEKLY_CAP_KEY))
+  const cap = raiseWeeklyCapFromRows(rows.map((row) => ({ key: row.key, value: Number(row.value) })))
+  const recent = await db
+    .select({ createdAt: raisedHands.createdAt })
+    .from(raisedHands)
+    .where(
+      and(
+        eq(raisedHands.talentId, talentId),
+        gt(raisedHands.createdAt, sql`now() - make_interval(days => ${RAISE_WINDOW_DAYS})`),
+      ),
+    )
+    .orderBy(desc(raisedHands.createdAt))
+    .limit(cap)
+  // Newest first, so with the cap used up the last row is the one whose expiry frees a raise,
+  // even when ops have since lowered the cap.
+  const blocking = recent.length === cap ? recent.at(-1) : undefined
+  return {
+    cap,
+    left: cap - recent.length,
+    nextAt: blocking ? new Date(blocking.createdAt.getTime() + RAISE_WINDOW_DAYS * DAY_MS).toISOString() : null,
+  }
+}
+
+/**
+ * Published roles, newest first, in the talent's own categories and city unless they widen either.
+ * The inner joins also leave out roles whose category or city was deleted.
+ */
+export async function browseOpenRoles(
+  db: Db,
+  talentId: string,
+  input: z.output<typeof browseOpenRolesInput>,
+): Promise<OpenRoleList> {
+  const [scope, raises] = await Promise.all([talentScope(db, talentId), raiseAllowance(db, talentId)])
+  const { cursor } = input
+  const after = cursor ? new Date(cursor.publishedAt) : null
   const rows = await db
     .select({
       id: roles.id,
@@ -74,6 +136,12 @@ export async function browseOpenRoles(
           .from(verifications)
           .where(activeProfessionalApproval(projects.bookerId)),
       ).mapWith(Boolean),
+      raised: exists(
+        db
+          .select({ roleId: raisedHands.roleId })
+          .from(raisedHands)
+          .where(and(eq(raisedHands.talentId, talentId), eq(raisedHands.roleId, roles.id))),
+      ).mapWith(Boolean),
     })
     .from(roles)
     .innerJoin(projects, eq(projects.id, roles.projectId))
@@ -82,10 +150,7 @@ export async function browseOpenRoles(
     .innerJoin(cities, eq(cities.id, roles.cityId))
     .where(
       and(
-        eq(roles.isPublished, true),
-        eq(users.status, "active"),
-        ne(projects.bookerId, talentId),
-        not(exists(blocked)),
+        onBoardFor(db, talentId),
         input.categories === "mine" && scope.categoryIds.length > 0
           ? inArray(roles.categoryId, scope.categoryIds)
           : undefined,
@@ -97,8 +162,13 @@ export async function browseOpenRoles(
     )
     .orderBy(desc(roles.publishedAt), desc(roles.id))
     .limit(input.limit + 1)
-  const page = rows.slice(0, input.limit).map((row) => ({
+  const page = rows.slice(0, input.limit).map(({ raised, ...row }) => ({
     ...row,
+    hand: raised
+      ? ("raised" as const)
+      : scope.categoryIds.includes(row.categoryId)
+        ? ("available" as const)
+        : ("other_category" as const),
     // Publishing requires a brief, and the database requires a publish time.
     brief: row.brief!,
     rateMin: row.rateMin === null ? null : Number(row.rateMin),
@@ -109,8 +179,50 @@ export async function browseOpenRoles(
   return {
     roles: page,
     nextCursor: last ? { publishedAt: last.publishedAt, roleId: last.id } : null,
+    raises,
     mine: { categories: scope.categoryNames, city: scope.city?.cityName ?? null },
   }
+}
+
+/**
+ * Records the talent's interest in a role and returns what is left of their week. It sends nothing
+ * and creates nothing for the booker. Refuses a hand the role's deck could never show (portfolio
+ * not live, or another category), so a raise is never spent for nothing.
+ */
+export async function raiseHand(db: Db, talentId: string, roleId: string) {
+  return db.transaction(async (tx) => {
+    // Locking the talent's own row makes their raises take turns, so the count below holds.
+    const [profile] = await tx
+      .select({ status: talentProfiles.status })
+      .from(talentProfiles)
+      .where(eq(talentProfiles.userId, talentId))
+      .for("update")
+    if (profile?.status !== "live") {
+      throw new OpenRoleError("Publish your portfolio before you raise a hand", "portfolio_not_live")
+    }
+    const [role] = await tx
+      .select({ categoryId: roles.categoryId })
+      .from(roles)
+      .innerJoin(projects, eq(projects.id, roles.projectId))
+      .innerJoin(users, eq(users.id, projects.bookerId))
+      .where(and(eq(roles.id, roleId), onBoardFor(tx, talentId)))
+    if (!role) throw new OpenRoleError("This role is no longer open", "role_not_open")
+    const [raised] = await tx
+      .select({ roleId: raisedHands.roleId })
+      .from(raisedHands)
+      .where(and(eq(raisedHands.talentId, talentId), eq(raisedHands.roleId, roleId)))
+    if (raised) throw new OpenRoleError("You already raised a hand on this role", "already_raised")
+    const { categoryIds } = await talentScope(tx, talentId)
+    if (!role.categoryId || !categoryIds.includes(role.categoryId)) {
+      throw new OpenRoleError("This role is for a category you haven't added in Studio", "category_mismatch")
+    }
+    const { cap, left } = await raiseAllowance(tx, talentId)
+    if (left === 0) {
+      throw new OpenRoleError(`You can raise a hand on ${cap} roles a week`, "weekly_cap_reached")
+    }
+    await tx.insert(raisedHands).values({ talentId, roleId })
+    return { raises: await raiseAllowance(tx, talentId) }
+  })
 }
 
 /** Ops takedown. The role and its project stay; only the board listing goes, and stays gone. */

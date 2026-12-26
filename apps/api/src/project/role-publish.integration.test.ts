@@ -83,6 +83,7 @@ describe("publishing a role to the open-roles board", () => {
       rateCurrency: "NGN",
       bookerVerified: true,
       publishedAt: expect.any(String),
+      hand: "other_category",
     })
   })
 

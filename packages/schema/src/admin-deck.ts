@@ -134,7 +134,7 @@ export const rankingSettingsSchema = z.object({
   settings: z.array(
     z.object({
       key: z.string(),
-      group: z.enum(["scoring", "fairness"]),
+      group: z.enum(["scoring", "fairness", "openRoles"]),
       label: z.string(),
       description: z.string(),
       kind: z.enum(["weight", "fraction", "count"]),

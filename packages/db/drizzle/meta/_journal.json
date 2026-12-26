@@ -267,6 +267,13 @@
       "when": 1798228971447,
       "tag": "0037_role_board",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798250416535,
+      "tag": "0038_raised_hands",
+      "breakpoints": true
     }
   ]
 }

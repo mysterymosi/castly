@@ -11,6 +11,7 @@ import { InterestError } from "../interest/errors.js"
 import { MatchError } from "../match/errors.js"
 import { MediaError } from "../media/errors.js"
 import { MessageError } from "../message/errors.js"
+import { OpenRoleError } from "../open-role/errors.js"
 import { ProjectError } from "../project/errors.js"
 import { StudioError } from "../talent/errors.js"
 import { PublicReadRateLimited } from "../talent/public-rate-limit.js"
@@ -105,6 +106,14 @@ const projectCode = {
   removed_from_board: "FORBIDDEN",
 } as const
 
+const openRoleCode = {
+  role_not_open: "NOT_FOUND",
+  already_raised: "CONFLICT",
+  weekly_cap_reached: "TOO_MANY_REQUESTS",
+  portfolio_not_live: "PRECONDITION_FAILED",
+  category_mismatch: "PRECONDITION_FAILED",
+} as const
+
 const matchCode = {
   match_not_found: "NOT_FOUND",
   role_not_found: "NOT_FOUND",
@@ -136,6 +145,13 @@ export function throwTrpc(error: unknown): never {
   if (error instanceof ProjectError) {
     throw new TRPCError({
       code: projectCode[error.code],
+      message: error.message,
+      cause: error,
+    })
+  }
+  if (error instanceof OpenRoleError) {
+    throw new TRPCError({
+      code: openRoleCode[error.code],
       message: error.message,
       cause: error,
     })

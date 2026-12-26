@@ -3,57 +3,10 @@ import { eq } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { db } from "../db.js"
-import {
-  booker,
-  caller,
-  category,
-  city,
-  cleanupDeckFixtures,
-  liveTalent,
-  newUser,
-  tag,
-  world,
-  type Caller,
-  type World,
-} from "../test/deck-fixtures.js"
+import { publishRoles, talentIn } from "../test/board-fixtures.js"
+import { caller, category, city, cleanupDeckFixtures, newUser, world, type Caller } from "../test/deck-fixtures.js"
 
 const everything = { categories: "all", location: "anywhere" } as const
-
-/** Publishes a role per entry, oldest first, all from one verified booker. */
-async function publish(w: World, roles: { name: string; categoryId?: string; cityId?: string }[]) {
-  const b = await booker(w, "browse-booker")
-  const project = await b.api.project.create({ name: "Film" })
-  const ids: string[] = []
-  for (const [i, { name, categoryId = w.categoryId, cityId = w.cityId }] of roles.entries()) {
-    const { roles: all } = await b.api.role.create({
-      projectId: project.id,
-      name,
-      brief: "A written brief.",
-      categoryId,
-      cityId,
-      shootStartsOn: null,
-      shootEndsOn: null,
-      rateMin: null,
-      rateMax: null,
-    })
-    const id = all.find((r) => r.name === name)!.id
-    await b.api.role.publish({ roleId: id })
-    // The far future keeps these at the top of a database that holds other roles.
-    await db
-      .update(schema.roles)
-      .set({ publishedAt: new Date(Date.UTC(2090, 0, 1 + i)) })
-      .where(eq(schema.roles.id, id))
-    ids.push(id)
-  }
-  return { ...b, ids }
-}
-
-async function talentIn(w: World, where?: { cityId?: string; categoryId?: string }) {
-  const userId = await liveTalent(w, `browse-talent-${tag()}`, where)
-  const api = caller(userId)
-  await api.auth.enableMode({ mode: "talent" })
-  return { userId, api }
-}
 
 async function names(api: Caller, input?: Parameters<Caller["openRole"]["browse"]>[0]) {
   return (await api.openRole.browse(input)).roles.map((r) => r.name)
@@ -65,7 +18,7 @@ describe("browsing the open-roles board", () => {
   it("does not show a Lagos actor an Abuja gaffer role unless they widen both filters", async () => {
     const w = await world()
     const [abuja, gaffers] = [await city(), await category()]
-    await publish(w, [
+    await publishRoles(w, [
       { name: "Lagos actor" },
       { name: "Abuja actor", cityId: abuja },
       { name: "Lagos gaffer", categoryId: gaffers },
@@ -92,7 +45,7 @@ describe("browsing the open-roles board", () => {
 
   it("does not filter on a city or categories the talent has not set", async () => {
     const w = await world()
-    await publish(w, [{ name: "Anyone" }])
+    await publishRoles(w, [{ name: "Anyone" }])
     const api = caller(await newUser("browse-new"))
     await api.auth.enableMode({ mode: "talent" })
 
@@ -105,7 +58,7 @@ describe("browsing the open-roles board", () => {
     const w = await world()
     const voice = await category()
     await db.update(schema.categories).set({ parentId: w.categoryId }).where(eq(schema.categories.id, voice))
-    await publish(w, [{ name: "Any actor" }, { name: "Voice actor", categoryId: voice }])
+    await publishRoles(w, [{ name: "Any actor" }, { name: "Voice actor", categoryId: voice }])
 
     expect(await names((await talentIn(w, { categoryId: voice })).api)).toEqual(["Voice actor", "Any actor"])
     expect(await names((await talentIn(w)).api)).toEqual(["Any actor"])
@@ -113,14 +66,14 @@ describe("browsing the open-roles board", () => {
 
   it("leaves out the caller's own roles", async () => {
     const w = await world()
-    const b = await publish(w, [{ name: "My own role" }])
+    const b = await publishRoles(w, [{ name: "My own role" }])
     await b.api.auth.enableMode({ mode: "talent" })
     expect(await names(b.api, everything)).not.toContain("My own role")
   })
 
   it("hides roles between a talent and a booker when either has blocked the other", async () => {
     const w = await world()
-    const b = await publish(w, [{ name: "Blocked" }])
+    const b = await publishRoles(w, [{ name: "Blocked" }])
     const blocker = await talentIn(w)
     const blocked = await talentIn(w)
     await db.insert(schema.blocks).values([
@@ -132,9 +85,20 @@ describe("browsing the open-roles board", () => {
     expect(await names((await talentIn(w)).api)).toEqual(["Blocked"])
   })
 
+  it("hides a role once its shoot is over", async () => {
+    const w = await world()
+    await publishRoles(w, [
+      { name: "Wrapped", shootStartsOn: "2020-01-01", shootEndsOn: "2020-01-02" },
+      { name: "Wrapped, one day", shootStartsOn: "2020-01-01" },
+      { name: "Still shooting", shootStartsOn: "2020-01-01", shootEndsOn: "2099-01-01" },
+      { name: "No dates" },
+    ])
+    expect(await names((await talentIn(w)).api)).toEqual(["No dates", "Still shooting"])
+  })
+
   it("pages through every role once, including two published at the same moment", async () => {
     const w = await world()
-    const { ids } = await publish(w, [{ name: "One" }, { name: "Two" }, { name: "Three" }])
+    const { ids } = await publishRoles(w, [{ name: "One" }, { name: "Two" }, { name: "Three" }])
     await db
       .update(schema.roles)
       .set({ publishedAt: new Date(Date.UTC(2090, 0, 2)) })

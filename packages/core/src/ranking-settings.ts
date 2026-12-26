@@ -1,17 +1,18 @@
 import { DEFAULT_RANKING_WEIGHTS, RANKING_WEIGHT_KEYS, type RankingWeights } from "./deck.js"
+import { DEFAULT_RAISE_WEEKLY_CAP, RAISE_WEEKLY_CAP_KEY } from "./raised-hand.js"
 import { DEFAULT_FAIRNESS_CONFIG, FAIRNESS_CONFIG_KEYS, type FairnessConfig } from "./fairness.js"
 
 /**
  * What a setting measures, which fixes its valid range: a weight is any non-negative number, a
- * fraction is 0–1, a count is a whole number of cards, at least 1. Never looser than what
- * `rankingWeightsFromRows` and `fairnessConfigFromRows` accept, so a saved value is always used.
+ * fraction is 0–1, a count is a whole number, at least 1. Never looser than what
+ * `rankingWeightsFromRows`, `fairnessConfigFromRows` and `raiseWeeklyCapFromRows` accept, so a saved value is always used.
  */
 export type RankingSettingKind = "weight" | "fraction" | "count"
 
 export type RankingSetting = {
   /** `ranking_weights.key`. */
   key: string
-  group: "scoring" | "fairness"
+  group: "scoring" | "fairness" | "openRoles"
   label: string
   description: string
   kind: RankingSettingKind
@@ -60,7 +61,7 @@ const fairness: Record<keyof FairnessConfig, Omit<RankingSetting, "key" | "group
   diversityWindow: { label: "Diversity window", description: "Cards from the top that spacing applies to.", kind: "count" },
 }
 
-/** Every tunable deck setting, scoring first, in display order. */
+/** Every tunable deck and open-roles setting, scoring first, in display order. */
 export const RANKING_SETTINGS: readonly RankingSetting[] = [
   ...(Object.keys(scoring) as (keyof RankingWeights)[]).map((name) => ({
     key: RANKING_WEIGHT_KEYS[name],
@@ -74,6 +75,14 @@ export const RANKING_SETTINGS: readonly RankingSetting[] = [
     defaultValue: DEFAULT_FAIRNESS_CONFIG[name],
     ...fairness[name],
   })),
+  {
+    key: RAISE_WEEKLY_CAP_KEY,
+    group: "openRoles",
+    label: "Raised hands a week",
+    description: "Most open roles a talent can raise a hand on in any 7 days. The same for everyone; never sold.",
+    kind: "count",
+    defaultValue: DEFAULT_RAISE_WEEKLY_CAP,
+  },
 ]
 
 /** Why `value` can't be stored for `key`, or null when it can. */

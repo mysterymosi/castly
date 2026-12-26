@@ -30,6 +30,8 @@ Admin can unpublish a brief that solicits fees.
 
 ### 9.3 Raise a hand
 
+**Status:** Done. Checked on the iOS simulator (raising, the weekly limit, wrong category, a role closing mid-tap, finished shoots hidden). `openRole.raiseHand` (`talent`), table `raised_hands` (migration `0038`). One transaction locks the talent's profile row, so simultaneous raises cannot pass the cap. A week is a rolling 7 days. The cap is the `raise_weekly_cap` ranking setting (default 5), editable on the ops ranking page and read uncached. Refuses a role that is not on the talent's board, a portfolio that is not live, and a category the talent has not added, because role decks filter on both. Roles whose shoot has ended leave the board. `openRole.browse` returns each role's `hand` state and the week's `raises`. No undo. Tests: `src/open-role/raise-hand.integration.test.ts`.
+
 One tap. No cover letter, no message. Transaction: enforce weekly cap (default 5), unique `(talent_id, role_id)`, insert `raised_hands`.
 
 Does not create a chat or an application inbox. Booker is not obligated to respond.
