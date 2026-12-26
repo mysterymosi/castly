@@ -70,6 +70,16 @@ describe("deckReasonText", () => {
     expect(text(candidate({ country: "GH" }), { ...yorubaLead, role: null })).toBeNull()
   })
 
+  it("names a raised hand before anything but a boost, so a full line can't cut it", () => {
+    const actress = candidate({ cityId: "lagos", attributes: { languages: ["yoruba"] }, raisedHand: true })
+    const named = facts({ matchedLanguages: ["Yoruba"] })
+    expect(text(actress, yorubaLead, named)).toBe("Raised a hand for this role · Speaks Yoruba · In Lagos")
+    expect(text({ ...actress, boost: 0.2 }, yorubaLead, named)).toBe(
+      "Promoted · Raised a hand for this role · Speaks Yoruba",
+    )
+    expect(text(actress, { ...yorubaLead, role: null })).toBe("In Lagos")
+  })
+
   it("always discloses a boost, and labels an exploration slot", () => {
     const boosted = candidate({ cityId: "lagos", attributes: { languages: ["yoruba"] }, boost: 0.2 })
     expect(text(boosted, yorubaLead, facts({ matchedLanguages: ["Yoruba"] }))).toBe(

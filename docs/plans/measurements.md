@@ -54,7 +54,7 @@ Options considered and not taken: resizing in the app before upload (doesn't fix
 Run `pnpm --filter api measure:candidates`, or add `-- <n>` for a larger pool. The script needs the admin `DATABASE_URL`.
 
 1. Inside one transaction, it seeds synthetic live talents in Lagos, one category each. Quality scores are rounded to steps of 5, so ties are common.
-2. It adds a booker with a role, 300 passes on that role, and 20 blocks.
+2. It adds a booker with a role, 300 passes on that role, 20 blocks, and (since 9.4) 200 raised hands.
 3. It runs `ANALYZE` on the tables.
 4. It times `EXPLAIN ANALYZE` (planning plus execution) on the deck's own `candidateQuery`, 50 runs per scenario.
 5. It rolls everything back.
@@ -73,6 +73,8 @@ The numbers below are from the local Supabase Postgres on a development Mac. The
 | 20,014 | Role, plus city, region and rate filters | 500 | 9.78ms | 10.99ms | Yes |
 
 **Plan at 20k:** one sequential scan on `talent_search` with the hard filters, then hash anti-joins on swipes and blocks, then a top-N sort (heapsort) for the 500 rows. No index is needed at this size.
+
+**Rerun for 9.4 (2026-12-26)**, with 200 raised hands ordered first: the role scenarios had a p95 of 1.02–1.04ms at 1,216 live rows and 11.13–11.79ms at 20,016.
 
 If stage 1 later gets close to the budget, the planned fix is TECH_SPEC §26.5: promote frequently filtered attributes onto `talent_search`. A partial index matching the deck's `ORDER BY` is another option.
 

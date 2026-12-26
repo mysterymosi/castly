@@ -84,7 +84,8 @@ try {
       where city_id = ${city!.id}
     `)
 
-    // A booker with a role, 300 swipes on it, and 20 blocks — the anti-joins stage 1 runs.
+    // A booker with a role, 300 swipes on it, and 20 blocks — the anti-joins stage 1 runs — plus
+    // 200 raised hands, which it orders by.
     const bookerId = randomUUID()
     await tx.execute(sql`
       insert into auth.users (instance_id, id, aud, role, email, raw_app_meta_data,
@@ -116,7 +117,12 @@ try {
       select ${bookerId}, talent_id
       from public.talent_search where city_id = ${city!.id} offset 300 limit 20
     `)
-    await tx.execute(sql`analyze public.talent_search, public.swipes, public.blocks`)
+    await tx.execute(sql`
+      insert into public.raised_hands (talent_id, role_id)
+      select talent_id, ${role!.id}
+      from public.talent_search where city_id = ${city!.id} offset 320 limit 200
+    `)
+    await tx.execute(sql`analyze public.talent_search, public.swipes, public.blocks, public.raised_hands`)
 
     const [live] = await tx.execute<{ n: number }>(
       sql`select count(*)::int as n from public.talent_search where status = 'live'`,

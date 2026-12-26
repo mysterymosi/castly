@@ -120,7 +120,7 @@ The terms:
   - **`anyOf` / `equals`:** 1 or 0.
   - **Unknown value:** 0.5, so a missing value is neither a match nor a miss.
   - **Sensitive requirements:** count only on a briefed role.
-- **Raised hand:** adds a fixed `w_raised_hand` when the talent has raised a hand on the role. Always 0 until M9.
+- **Raised hand:** adds a fixed `w_raised_hand` when the talent has raised a hand on the role (wired in 9.4).
 - **Boost:** capped at `boost_cap_fraction` (default 0.1) of the highest organic score under the current weights. Always 0 until M10.
 
 Weights:
@@ -143,7 +143,7 @@ score = w_vertical × verticalCategoryMatch
       + w_freshness × freshnessScore
       + w_responsiveness × responsivenessScore
       + w_role × roleSoftMatch
-      + w_raised_hand × raisedHandFlag   // always 0 until M9
+      + w_raised_hand × raisedHandFlag   // wired in 9.4
       + boostContribution                // always 0 until M10, still capped in code
 ```
 

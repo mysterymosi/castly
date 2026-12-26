@@ -34,7 +34,7 @@ function list(names: readonly string[]) {
 /**
  * The card's "why you're seeing this" line (PRD §7.2.3), derived only from the `reasons` that
  * scoring and fairness wrote, so it can't drift from the ranking (TECH_SPEC §7.2). Specific
- * reasons come first — a boost, an exploration slot, what matched the role, where they are —
+ * reasons come first — a boost, a raised hand, an exploration slot, what matched the role, where they are —
  * then, if there's room, the strongest plain term. `weights` tell how strong a plain term was.
  * Returns null when nothing is worth saying.
  */
@@ -47,6 +47,8 @@ export function deckReasonText(
   const parts: string[] = []
   // Paid placement is always disclosed, whatever else the line says.
   if ((by.get("boost")?.contribution ?? 0) > 0) parts.push("Promoted")
+  // The one thing here the talent chose to tell this booker (PRD §7.4).
+  if ((by.get("raisedHand")?.contribution ?? 0) > 0) parts.push("Raised a hand for this role")
   if (by.has("exploration")) parts.push("Discovery pick")
 
   const matched = by.get("role")?.detail?.matched
@@ -63,7 +65,6 @@ export function deckReasonText(
   else if (level === "region") parts.push("Near you")
 
   if (matchedKeys.length > 0) parts.push("Matches your role")
-  if ((by.get("raisedHand")?.contribution ?? 0) > 0) parts.push("Raised a hand for this role")
 
   if (parts.length < REASON_TEXT_MAX_PARTS) {
     const strongest = reasons

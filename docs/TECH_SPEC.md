@@ -362,7 +362,7 @@ A single SQL query against `talent_search`, returning roughly 500 candidates.
 - Any standard-tier filters the booker has applied
 - Sensitive-tier filters **only if a role with a non-empty brief is active** (§7.3.1)
 
-**Pre-ordering**: `quality_score DESC` with a session-seeded random tiebreak, so two bookers in the same vertical do not receive identical decks.
+**Pre-ordering**: `quality_score DESC` with a session-seeded random tiebreak, so two bookers in the same vertical do not receive identical decks. When a role is active, talent who raised a hand for it come first, so the row limit never drops them (PRD §7.4); scoring still decides their position.
 
 Candidate generation must stay under ~120ms p95. It is the only database round trip in the hot path.
 

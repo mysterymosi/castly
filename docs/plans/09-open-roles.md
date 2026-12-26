@@ -40,6 +40,8 @@ Does not create a chat or an application inbox. Booker is not obligated to respo
 
 ### 9.4 Wire `raisedHandFlag` into M5 scoring
 
+**Status:** Done. Checked on the iOS simulator (order and card label). Stage 1 (`apps/api/src/deck/candidates.ts`) reads `raised_hands` for the session's role, and scoring adds `w_raised_hand` (default 0.3, editable on the ops ranking page). Without a role, or on another role, the flag is false. Stage 1 also orders raised hands first, so its 500-row limit cannot drop one that passed the filters. A hand never bypasses the filters, blocks or the 30-day pass window, and one raised after a deck is dealt counts from the next deck. The card's reason line names the hand first, after "Promoted". Tests: `src/deck/raised-hand.integration.test.ts`, `packages/core/src/reason-text.test.ts`.
+
 Non-zero weight from `ranking_weights`. Talent with a raised hand for the **active role** gets the boost in that session only.
 
 **Acceptance.** Golden-deck or integration: same pool, role session, raised-hand talent ranks above an otherwise equal talent. Flag is 0 when the booker has no role or a different role.

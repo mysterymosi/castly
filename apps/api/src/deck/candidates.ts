@@ -33,10 +33,16 @@ export async function resolveCandidateScope(
 /**
  * Stage 1 (TECH_SPEC §7.1) as one query over `talent_search`: the hard filters, best quality
  * first, ties broken by a session-seeded hash so two bookers in one vertical get different decks.
+ * On a role, talent who raised a hand for it come before that, so the limit never drops one who
+ * passed the filters (PRD §7.4); how high they land is still scoring's call.
  * Returned unawaited so the measurement script can `EXPLAIN ANALYZE` the exact query.
  */
 export function candidateQuery(db: Reader, scope: CandidateScope) {
   const ts = schema.talentSearch
+  const hands = schema.raisedHands
+  const raisedHand = scope.roleId
+    ? inArray(ts.talentId, db.select({ id: hands.talentId }).from(hands).where(eq(hands.roleId, scope.roleId)))
+    : null
   return talentPoolQuery(db, scope, {
     talentId: ts.talentId,
     categoryIds: ts.categoryIds,
@@ -49,8 +55,13 @@ export function candidateQuery(db: Reader, scope: CandidateScope) {
     languageIds: ts.languageIds,
     accentIds: ts.accentIds,
     attrs: ts.attrs,
+    raisedHand: sql<boolean>`${raisedHand ?? sql`false`}`,
   })
-    .orderBy(desc(ts.qualityScore), sql`md5(${ts.talentId}::text || ${String(scope.seed)})`)
+    .orderBy(
+      ...(raisedHand ? [desc(raisedHand)] : []),
+      desc(ts.qualityScore),
+      sql`md5(${ts.talentId}::text || ${String(scope.seed)})`,
+    )
     .limit(CANDIDATE_LIMIT)
 }
 
@@ -148,8 +159,7 @@ export async function generateCandidates(db: Reader, scope: CandidateScope): Pro
       agencyId: agencies.get(row.talentId) ?? null,
       impressions7d: exposure.get(row.talentId)?.impressions7d ?? 0,
       lifetimeImpressions: exposure.get(row.talentId)?.lifetime ?? 0,
-      // Raise a hand (M9) and boosts (M10) feed these; until then they never add to a score.
-      raisedHand: false,
+      // Boosts (M10) feed this; until then it never adds to a score.
       boost: 0,
     }
   })
