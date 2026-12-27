@@ -6,13 +6,19 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
 
 export const categories = schema.notificationCategory.enumValues
 
+/** Pushes a day by default. A talent may match many roles, and the rest stay on the board. */
+const defaultCaps: Partial<Record<NotificationCategory, number>> = {
+  message: 20,
+  open_role: 1,
+}
+
 export function defaultPreference(category: NotificationCategory) {
   return {
     category,
     enabled: true,
     cadence:
       category === "brief" ? ("weekly" as const) : ("immediate" as const),
-    frequencyCap: category === "message" ? 20 : null,
+    frequencyCap: defaultCaps[category] ?? null,
   }
 }
 

@@ -19,6 +19,7 @@ export const notificationCategory = pgEnum("notification_category", [
   "match",
   "message",
   "brief",
+  "open_role",
 ])
 export const notificationCadence = pgEnum("notification_cadence", [
   "immediate",

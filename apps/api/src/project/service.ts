@@ -20,6 +20,7 @@ import { and, asc, count, desc, eq, inArray, min, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { activeCities } from "../booker/service.js"
+import { announceOpenRole } from "../open-role/service.js"
 import { requirementShapeError } from "../taxonomy/requirement-shape.js"
 import { ProjectError } from "./errors.js"
 
@@ -447,6 +448,7 @@ export async function publishRole(db: Db, bookerId: string, roleId: string): Pro
         .update(schema.roles)
         .set({ isPublished: true, publishedAt: new Date(), updatedAt: new Date() })
         .where(eq(schema.roles.id, roleId))
+      await announceOpenRole(tx, roleId)
     }
     return owned.project
   })

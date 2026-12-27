@@ -54,7 +54,7 @@ Booker can attach the role brief to the match so the talent sees the opportunity
 
 ### 6.5 Push notifications
 
-**Status:** Implemented for Expo Push. An interest alerts the talent while it is pending. A match alerts both parties, including when auto-accepted. An unread message alerts the other participant without exposing its contents. A shared brief alerts the talent once per match and defaults to a weekly digest on Mondays at 09:00 in Lagos. Account settings let each user toggle the four categories. The API also supports a per-category cap over a rolling 24 hours and immediate delivery for briefs. Messages default to 20 notifications per 24 hours.
+**Status:** Implemented for Expo Push. An interest alerts the talent while it is pending. A match alerts both parties, including when auto-accepted. An unread message alerts the other participant without exposing its contents. A shared brief alerts the talent once per match and defaults to a weekly digest on Mondays at 09:00 in Lagos. Account settings let each user toggle each category (9.7 added a fifth, new open roles). The API also supports a per-category cap over a rolling 24 hours and immediate delivery for briefs. Messages default to 20 notifications per 24 hours.
 
 The API records each event in its source transaction, deduplicated by `(user_id, category, subject_id)`. pg-boss scans for due events every minute and queues one job per registered device. It checks Expo receipts and removes unregistered tokens. The same worker runs interest expiry every 15 minutes. If Expo accepts a push but the response is lost, a delivery retry can repeat the push.
 

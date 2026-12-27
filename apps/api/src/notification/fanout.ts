@@ -42,7 +42,11 @@ export async function fanoutPush(db: Db, boss: PgBoss, now = new Date()) {
         )
       )
     )
-    .orderBy(asc(pushNotifications.id))
+    // One published role can add thousands of rows. They wait, so an interest or message never does.
+    .orderBy(
+      sql`${pushNotifications.category} = 'open_role'`,
+      asc(pushNotifications.id)
+    )
     .limit(100)
 
   for (const { event } of candidates) {

@@ -64,6 +64,8 @@ In the entitlement/subscription module (stub if M10 not done): **no plan grants 
 
 ### 9.7 Notifications
 
+**Status:** Done, except delivery to a real phone, which waits on the same Apple setup as 6.5. The settings row was checked on the iOS simulator with the section forced visible, because that build has no push module. `role.publish` queues an `open_role` push (migration `0039`) in its own transaction for every live talent whose default board shows the role: their category or its parent, their city, no block, shoot not over. A talent is told about a role once, ever, even if it is unpublished and published again. Default is at most one push a day (`frequency_cap` 1); the rest are dropped, not saved up, and stay on the board. Nothing is sent if the role has left the board by delivery. Other pushes go first, so a role sent to thousands never delays an interest or message. Publishing took about 0.3s with 20,000 matching talent. Editing a published role does not notify again. Tapping a push only opens the app, as for every category. Tests: `src/open-role/notify.integration.test.ts`.
+
 Talent: new open role matching their categories (respect frequency caps from M6).
 
 **Acceptance.** Publishing a matching role notifies once, not on every board refresh.

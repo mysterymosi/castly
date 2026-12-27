@@ -1,7 +1,8 @@
 import { RAISE_WEEKLY_CAP_KEY, raiseWeeklyCapFromRows } from "@workspace/core"
 import { schema, type Db } from "@workspace/db"
 import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, removeOpenRoleInput, WhosHiring } from "@workspace/schema"
-import { and, asc, desc, eq, exists, gt, inArray, lt, ne, not, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, ne, not, or, sql, type SQLWrapper } from "drizzle-orm"
+import { alias } from "drizzle-orm/pg-core"
 import type { z } from "zod"
 
 import { AdminError } from "../admin/errors.js"
@@ -15,6 +16,7 @@ const {
   cities,
   deckSessions,
   projects,
+  pushNotifications,
   raisedHands,
   rankingWeights,
   roles,
@@ -57,8 +59,9 @@ async function talentScope(db: Reader, talentId: string) {
  * Which roles this talent's board can hold, for a query on `roles` joined to `projects` and
  * `users` (the booker). Leaves out a suspended booker's roles, the talent's own (one account can
  * be both talent and booker), any across a block in either direction, and finished shoots.
+ * `talentId` is one talent, or a column when asking about many.
  */
-function onBoardFor(db: Reader, talentId: string) {
+function onBoardFor(db: Reader, talentId: string | SQLWrapper) {
   const blocked = db
     .select({ id: blocks.blockerId })
     .from(blocks)
@@ -185,6 +188,60 @@ export async function browseOpenRoles(
     raises,
     mine: { categories: scope.categoryNames, city: scope.city?.cityName ?? null },
   }
+}
+
+/** The role as this talent's push names it, or null once it has left their board. */
+export async function openRoleOnBoard(db: Reader, talentId: string, roleId: string) {
+  const [role] = await db
+    .select({ name: roles.name, cityName: cities.name })
+    .from(roles)
+    .innerJoin(projects, eq(projects.id, roles.projectId))
+    .innerJoin(users, eq(users.id, projects.bookerId))
+    .innerJoin(cities, eq(cities.id, roles.cityId))
+    .where(and(eq(roles.id, roleId), onBoardFor(db, talentId)))
+  return role ?? null
+}
+
+/**
+ * Queues a push to every live talent whose board shows this role before they widen it: their
+ * category (or its parent) and their city. Call it in the transaction that publishes. A talent is
+ * told about a role once, ever: publishing it again finds their row already there.
+ */
+export async function announceOpenRole(tx: Pick<Db, "select" | "execute">, roleId: string) {
+  const talentUsers = alias(users, "talent_users")
+  const matchesCategory = tx
+    .select({ id: talentCategories.talentId })
+    .from(talentCategories)
+    .innerJoin(categories, eq(categories.id, talentCategories.categoryId))
+    .where(
+      and(
+        eq(talentCategories.talentId, talentProfiles.userId),
+        or(eq(categories.id, roles.categoryId), eq(categories.parentId, roles.categoryId)),
+      ),
+    )
+  const audience = tx
+    .select({
+      userId: talentProfiles.userId,
+      category: sql`'open_role'::notification_category`,
+      subjectId: roles.id,
+    })
+    .from(roles)
+    .innerJoin(projects, eq(projects.id, roles.projectId))
+    .innerJoin(users, eq(users.id, projects.bookerId))
+    .innerJoin(
+      talentProfiles,
+      and(
+        eq(talentProfiles.status, "live"),
+        or(eq(talentProfiles.cityId, roles.cityId), isNull(talentProfiles.cityId)),
+      ),
+    )
+    .innerJoin(talentUsers, and(eq(talentUsers.id, talentProfiles.userId), eq(talentUsers.status, "active")))
+    .where(and(eq(roles.id, roleId), onBoardFor(tx, talentProfiles.userId), exists(matchesCategory)))
+  // One statement: a popular category can match thousands of talent.
+  await tx.execute(sql`
+    insert into ${pushNotifications} (user_id, category, subject_id) ${audience}
+    on conflict (user_id, category, subject_id) do nothing
+  `)
 }
 
 /**
