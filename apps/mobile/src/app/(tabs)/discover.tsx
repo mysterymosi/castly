@@ -6,7 +6,7 @@ import {
   type DeckQueuedCard,
   type TalentFilters,
 } from "@workspace/schema"
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router"
+import { router, useFocusEffect, useIsFocused, useLocalSearchParams } from "expo-router"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Alert, Share, View } from "react-native"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -24,6 +24,7 @@ import { DataSaverOffer } from "@/deck/data-saver-controls"
 import { cardId } from "@/deck/deck-card"
 import { DeckProgress, DeckTools, RoleChip } from "@/deck/deck-controls"
 import { useDeckGoal } from "@/deck/deck-goal"
+import { GoalSheet } from "@/deck/goal-sheet"
 import { FilterPanel } from "@/deck/filter-panel"
 import {
   SwipeDeck,
@@ -219,6 +220,28 @@ export default function DiscoverScreen() {
     })
   }, [sessionGoal, goalPreference, setGoal])
 
+  // The swipe that meets the goal is confirmed a moment later, when the booker may have opened
+  // something else. The sheet waits until Discover is in front with nothing over it.
+  const isFocused = useIsFocused()
+  const { goalReached, dismissGoalReached } = deck
+  const goalSheetOpen = !!goalReached && isFocused && !filtersOpen && !verificationOpen && !menuOpen
+  useEffect(() => {
+    if (goalSheetOpen) haptics.success()
+  }, [goalSheetOpen])
+  // Kept while the sheet slides away, so its text doesn't change on the way out.
+  const [lastGoal, setLastGoal] = useState(goalReached)
+  if (goalReached && goalReached !== lastGoal) setLastGoal(goalReached)
+
+  function reviewShortlist() {
+    if (!goalReached) return
+    dismissGoalReached()
+    router.push(
+      { pathname: "/projects/shortlist/[shortlistId]", params: { shortlistId: goalReached.shortlistId } },
+      // With its anchor, so Back leads to Projects even if that tab hasn't been opened yet.
+      { withAnchor: true },
+    )
+  }
+
   if (!isBooker) {
     return (
       <EnableBooker body="Discover lets you swipe through talent picked for the work you do." />
@@ -347,6 +370,14 @@ export default function DiscoverScreen() {
           open={verificationOpen}
           onClose={() => setVerificationOpen(false)}
           profile={profile}
+        />
+        <GoalSheet
+          open={goalSheetOpen}
+          target={lastGoal?.target ?? 0}
+          listName={roleId ? `the ${params.roleName || "role"} shortlist` : "Saved talent"}
+          deckDone={top === null && deck.exhausted}
+          onReview={reviewShortlist}
+          onClose={dismissGoalReached}
         />
         {filterPanel}
       </View>

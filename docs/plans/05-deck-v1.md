@@ -263,7 +263,8 @@ Entries and compared talents are deck cards built by `deckCard`. Talent data lea
 - **Discover:**
   - Each decision is sent to `deck.swipe`. Swipe, undo and goal calls are queued one at a time, so an undo can't overtake its swipe on the server.
   - An Undo pill appears after a swipe while undos remain, and the deck slides the card back in.
-  - A goal chip reads "Set a goal" or "n of N shortlisted", and turns green when the goal is met.
+  - The goal is set in Settings. A thin line under the header shows Interested swipes against it.
+  - The swipe that meets the goal opens a sheet, "You've shortlisted N", with Review shortlist and Keep going (`src/deck/goal-sheet.tsx`). It shows once per goal in a session, and again if the goal is raised and met.
   - Opened from a role's "Find talent" button (`?roleId=&roleName=`), the deck casts for that role, shown by a "For <role>" chip that can be cleared.
 - **Projects:**
   - A Shortlists list.
