@@ -1,5 +1,5 @@
 import { schema, type Db } from "@workspace/db"
-import { and, eq, exists, gt, isNull, or, sql, type SQLWrapper } from "drizzle-orm"
+import { and, desc, eq, exists, gt, isNotNull, isNull, or, sql, type SQLWrapper } from "drizzle-orm"
 
 import { BookerError } from "./errors.js"
 
@@ -21,6 +21,15 @@ export function activeProfessionalApproval(userId: string | SQLWrapper) {
 
 export function pendingProfessionalRequest(userId: string | SQLWrapper) {
   return and(professionalRecord(userId), eq(verifications.status, "pending"))
+}
+
+/** The booker's newest professional record with evidence, whatever its outcome. */
+export async function latestProfessionalSubmission(db: Pick<Db, "select">, userId: string) {
+  const [latest] = await db.select().from(verifications)
+    .where(and(professionalRecord(userId), isNotNull(verifications.provider)))
+    .orderBy(desc(verifications.createdAt), desc(verifications.id))
+    .limit(1)
+  return latest
 }
 
 export async function hasProfessionalApproval(db: Pick<Db, "select">, userId: string) {

@@ -545,6 +545,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 - **SMS fallback via Termii** for high-value events — new interest, new match — when a push has gone unacknowledged for a configured interval. Push delivery on low-end Android is genuinely unreliable, so this is a functional requirement, not a courtesy.
 - Per-category preferences and frequency caps in `notification_prefs`; a weekly digest as the low-intensity default.
 - Every notification write is idempotent on `(user_id, category, subject_id)` to survive job retries.
+- A booker is told when their verification is approved, rejected or withdrawn. A withdrawal replaces the approval's row, since both share a subject.
 
 ---
 

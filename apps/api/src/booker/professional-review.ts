@@ -13,7 +13,13 @@ import type { z } from "zod"
 import { AdminError } from "../admin/errors.js"
 import { BookerError } from "./errors.js"
 import { isFreeMailDomain } from "./free-mail.js"
-import { activeProfessionalApproval, hasProfessionalApproval, pendingProfessionalRequest } from "./verification.js"
+import { recordPush } from "../notification/events.js"
+import {
+  activeProfessionalApproval,
+  hasProfessionalApproval,
+  latestProfessionalSubmission,
+  pendingProfessionalRequest,
+} from "./verification.js"
 
 const { bookerProfiles, users, verifications } = schema
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
@@ -54,10 +60,8 @@ async function attemptsRemaining(db: Pick<Db, "select">, userId: string) {
 }
 
 export async function getProfessionalVerification(db: Db, userId: string): Promise<ProfessionalVerificationState> {
-  const [[latest], approved, remaining, domain] = await Promise.all([
-    db.select().from(verifications).where(and(
-      eq(verifications.userId, userId), eq(verifications.tier, "professional"), isNotNull(verifications.provider),
-    )).orderBy(desc(verifications.createdAt), desc(verifications.id)).limit(1),
+  const [latest, approved, remaining, domain] = await Promise.all([
+    latestProfessionalSubmission(db, userId),
     hasProfessionalApproval(db, userId),
     attemptsRemaining(db, userId),
     workEmailDomain(db, userId),
@@ -244,6 +248,7 @@ export async function reviewProfessionalVerification(db: Db, reviewerId: string,
       reviewedBy: reviewerId,
     }).where(eq(verifications.id, request.id))
     if (input.decision === "name_mismatch" && await attemptsRemaining(tx, request.userId) === 0) {
+      // No push: the booker has nothing to do until a reviewer makes the final decision.
       await tx.insert(verifications).values({
         userId: request.userId,
         tier: "professional",
@@ -252,6 +257,8 @@ export async function reviewProfessionalVerification(db: Db, reviewerId: string,
         submittedName: request.submittedName,
         manualReview: true,
       })
+    } else {
+      await recordPush(tx, "verification", request.id, [request.userId])
     }
     return { ok: true as const }
   })

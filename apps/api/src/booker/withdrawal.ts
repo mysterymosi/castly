@@ -10,6 +10,7 @@ import { alias } from "drizzle-orm/pg-core"
 import type { z } from "zod"
 
 import { AdminError } from "../admin/errors.js"
+import { replacePush } from "../notification/events.js"
 import { likeEscape } from "../search/like.js"
 import { activeProfessionalApproval } from "./verification.js"
 
@@ -37,7 +38,9 @@ export async function withdrawVerification(
     // then needs a foreign-key lock on this one. Each would wait for the other.
     await tx.select({ userId: bookerProfiles.userId }).from(bookerProfiles)
       .where(eq(bookerProfiles.userId, userId)).for("no key update")
-    const active = await tx.select({ id: verifications.id }).from(verifications).where(activeProfessionalApproval(userId))
+    const active = await tx.select({ id: verifications.id }).from(verifications)
+      .where(activeProfessionalApproval(userId))
+      .orderBy(desc(verifications.createdAt), desc(verifications.id))
     if (!active.some((row) => row.id === verificationId)) throw notActive()
 
     const now = new Date()
@@ -54,6 +57,8 @@ export async function withdrawVerification(
     await tx.update(interests)
       .set({ status: "expired" })
       .where(and(eq(interests.bookerId, userId), eq(interests.status, "pending")))
+    // The newest one, because that is the result the booker's app shows.
+    await replacePush(tx, "verification", active[0]!.id, userId)
     return { ok: true as const }
   })
 }

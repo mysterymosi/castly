@@ -295,6 +295,13 @@
       "when": 1798492396870,
       "tag": "0041_verification_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798492519616,
+      "tag": "0042_verification_notifications",
+      "breakpoints": true
     }
   ]
 }

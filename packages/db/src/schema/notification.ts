@@ -20,6 +20,7 @@ export const notificationCategory = pgEnum("notification_category", [
   "message",
   "brief",
   "open_role",
+  "verification",
 ])
 export const notificationCadence = pgEnum("notification_cadence", [
   "immediate",
