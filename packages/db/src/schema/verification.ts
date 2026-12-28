@@ -31,10 +31,19 @@ export const verificationReviewReason = pgEnum("verification_review_reason", [
   "insufficient_evidence",
 ])
 
+export const verificationWithdrawalReason = pgEnum("verification_withdrawal_reason", [
+  "evidence_not_theirs",
+  "no_longer_valid",
+  "misconduct",
+])
+
 /**
  * A verification records a reference and an outcome. Identity media stays at the provider.
  * Manual methods (`work_email`, `production_history`) have no external reference, so
  * `provider_ref` may stay null for them; every other provider must supply an opaque one.
+ *
+ * Withdrawing an approval keeps `status = 'approved'` and who approved it, and sets the
+ * `withdrawn_*` columns. An approval counts only while `withdrawn_at` is null.
  */
 export const verifications = pgTable(
   "verifications",
@@ -55,6 +64,9 @@ export const verifications = pgTable(
     submittedName: text("submitted_name"),
     reviewReason: verificationReviewReason("review_reason"),
     manualReview: boolean("manual_review").notNull().default(false),
+    withdrawnAt: timestamptz("withdrawn_at"),
+    withdrawnBy: uuid("withdrawn_by").references(() => users.id, { onDelete: "set null" }),
+    withdrawalReason: verificationWithdrawalReason("withdrawal_reason"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
   },
   (table) => [
@@ -80,6 +92,11 @@ export const verifications = pgTable(
     check(
       "verifications_review_reason_matches_status",
       sql`${table.reviewReason} is null or (${table.tier} = 'professional' and ${table.status} = 'rejected')`
+    ),
+    check(
+      "verifications_withdrawal_complete",
+      sql`(${table.withdrawnAt} is null) = (${table.withdrawalReason} is null)
+        and (${table.withdrawnAt} is null or (${table.tier} = 'professional' and ${table.status} = 'approved'))`
     ),
     check(
       "verifications_provider_matches_tier",

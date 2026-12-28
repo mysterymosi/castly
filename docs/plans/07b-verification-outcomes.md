@@ -10,7 +10,7 @@
 
 **Spec:** [PRD](../PRD.md) §7.6, §7.6.1, §7.7. [TECH_SPEC](../TECH_SPEC.md) §14, §16. Extends [M7](07-trust.md) 7.3. The specs do not describe withdrawal; the decisions below fill that gap.
 
-**Status:** Not started.
+**Status:** In progress.
 
 ## Decisions
 
@@ -48,7 +48,7 @@
 
 ### Task 1: Withdraw an approval (API)
 
-**Status:** Not started.
+**Status:** Done. Migration `0041`. `admin.verification.withdraw` and `admin.verification.approvals` (`apps/api/src/booker/withdrawal.ts`). `assertApprovedForUpdate` closes the race for swipes and publishing. Tests: `src/booker/withdrawal.integration.test.ts`; both race tests fail without the lock.
 
 **Files:**
 - Modify: `packages/db/src/schema/verification.ts`; create migration `0041_verification_withdrawal`
@@ -83,7 +83,7 @@ export async function assertApprovedForUpdate(tx: Tx, bookerId: string): Promise
 
 tRPC: `admin.verification.withdraw` (mutation) and `admin.verification.approvals` (query), both `adminProcedure`.
 
-- [ ] **Step 1: Write the failing tests** in `withdrawal.integration.test.ts`, using the `deck-fixtures` and `board-fixtures` helpers:
+- [x] **Step 1: Write the failing tests** in `withdrawal.integration.test.ts`, using the `deck-fixtures` and `board-fixtures` helpers:
 
 ```ts
 it("turns off everything approval turned on")
@@ -105,26 +105,26 @@ it("lists verified and withdrawn bookers, and finds one by name, company or emai
 it("is for admins only") // both procedures → FORBIDDEN for a booker
 ```
 
-- [ ] **Step 2: Run them.** `pnpm --filter api exec vitest run src/booker/withdrawal.integration.test.ts`. Expected: FAIL, because `admin.verification.withdraw` does not exist.
+- [x] **Step 2: Run them.** `pnpm --filter api exec vitest run src/booker/withdrawal.integration.test.ts`. Expected: FAIL, because `admin.verification.withdraw` does not exist.
 
-- [ ] **Step 3: Add the columns.** Enum `verification_withdrawal_reason` with the three reasons. On `verifications`: `withdrawn_at timestamptz`, `withdrawn_by uuid` → `users.id` `on delete set null`, `withdrawal_reason`. Check `verifications_withdrawal_complete`: `withdrawn_at` and `withdrawal_reason` are both null or both set, and only when `tier = 'professional' and status = 'approved'`. Generate with `pnpm --filter @workspace/db db:generate --name verification_withdrawal`, read the SQL, then migrate.
+- [x] **Step 3: Add the columns.** Enum `verification_withdrawal_reason` with the three reasons. On `verifications`: `withdrawn_at timestamptz`, `withdrawn_by uuid` → `users.id` `on delete set null`, `withdrawal_reason`. Check `verifications_withdrawal_complete`: `withdrawn_at` and `withdrawal_reason` are both null or both set, and only when `tier = 'professional' and status = 'approved'`. Generate with `pnpm --filter @workspace/db db:generate --name verification_withdrawal`, read the SQL, then migrate.
 
-- [ ] **Step 4: Update the definition of verified.** Add `isNull(verifications.withdrawnAt)` to `activeProfessionalApproval()`. In `getProfessionalVerification`, the latest record being withdrawn gives `state: "retry"` and its `withdrawalReason`; otherwise `withdrawalReason` is null.
+- [x] **Step 4: Update the definition of verified.** Add `isNull(verifications.withdrawnAt)` to `activeProfessionalApproval()`. In `getProfessionalVerification`, the latest record being withdrawn gives `state: "retry"` and its `withdrawalReason`; otherwise `withdrawalReason` is null.
 
-- [ ] **Step 5: Implement `withdrawVerification`** in one transaction, in this order:
+- [x] **Step 5: Implement `withdrawVerification`** in one transaction, in this order:
   1. Lock the booker's `booker_profiles` row `for no key update`. A plain `for update` could deadlock with a talent accepting an interest, because the new match's foreign key needs that row.
   2. Check that `verificationId` is still active. If not, throw `AdminError("This verification is no longer active", "verification_not_active")`, mapped to `CONFLICT`.
   3. Set the withdrawal fields on every active professional approval for that booker.
   4. Unpublish their published roles: `isPublished: false, publishedAt: null`. Leave `boardRemovedAt` alone; that is a separate decision about one role.
   5. Set their `pending` interests to `expired`.
 
-- [ ] **Step 6: Close the race.** `assertApprovedForUpdate` selects the `booker_profiles` row `for share`, then throws `BookerError("Professional verification is required", "approval_required")` (`FORBIDDEN`) without an active approval. Call it first in the `publishRole` transaction, before `lockOwnedRole`, and first in the swipe transaction when the direction is `interest`. Taking it first keeps the lock order the same everywhere.
+- [x] **Step 6: Close the race.** `assertApprovedForUpdate` selects the `booker_profiles` row `for share`, then throws `BookerError("Professional verification is required", "approval_required")` (`FORBIDDEN`) without an active approval. Call it first in the `publishRole` transaction, before `lockOwnedRole`, and first in the swipe transaction when the direction is `interest`. Taking it first keeps the lock order the same everywhere.
 
-- [ ] **Step 7: Implement `listApprovals`.** 30 a page, following `listForModeration`. `verified` is active approvals, newest decision first. `withdrawn` is a history, newest withdrawal first. `query` matches submitted name, company or email with the escaping `searchBookers` uses. Add `previousWithdrawal` to the queue.
+- [x] **Step 7: Implement `listApprovals`.** 30 a page, following `listForModeration`. `verified` is active approvals, newest decision first. `withdrawn` is a history, newest withdrawal first. `query` matches submitted name, company or email with the escaping `searchBookers` uses. Add `previousWithdrawal` to the queue.
 
-- [ ] **Step 8: Run the new tests, then the API integration suite.** Expected: PASS. One known exception: `professional-review.integration.test.ts` "derives work email…" fails where the local database has a decision from the last 7 days. Fix that here: read `decidedCount` before the test acts, expect it to rise by 2, and check the median only when it started at 0. Do not change existing local data.
+- [x] **Step 8: Run the new tests, then the API integration suite.** Expected: PASS. One known exception: `professional-review.integration.test.ts` "derives work email…" fails where the local database has a decision from the last 7 days. Fix that here: read `decidedCount` before the test acts, expect it to rise by 2, and check the median only when it started at 0. Do not change existing local data.
 
-- [ ] **Step 9: Update `TECH_SPEC.md`** §5.8 (new columns) and §16 (withdrawal and its effects). Commit: `feat(verification): let ops withdraw a booker's approval`.
+- [x] **Step 9: Update `TECH_SPEC.md`** §5.8 (new columns) and §16 (withdrawal and its effects). Commit: `feat(verification): let ops withdraw a booker's approval`.
 
 ---
 

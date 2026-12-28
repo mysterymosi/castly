@@ -42,11 +42,17 @@ export const submitProfessionalVerificationInput = z.discriminatedUnion("method"
 ])
 
 export const professionalReviewReasonSchema = z.enum(["name_mismatch", "insufficient_evidence"])
+/** Why ops withdrew an approval. The booker sees it, so keep each one something they can act on. */
+export const professionalWithdrawalReasons = ["evidence_not_theirs", "no_longer_valid", "misconduct"] as const
+const withdrawalReason = z.enum(professionalWithdrawalReasons)
+
 export const professionalVerificationStateSchema = z.object({
   state: z.enum(["not_started", "pending", "manual_review", "approved", "retry"]),
   method: method.nullable(),
   submittedName: z.string().nullable(),
   reviewReason: professionalReviewReasonSchema.nullable(),
+  /** Set while the booker's latest submission is an approval that ops withdrew; `state` is `retry`. */
+  withdrawalReason: withdrawalReason.nullable(),
   attemptsRemaining: z.number().int().nonnegative(),
   workEmailDomain: z.string().nullable(),
 })
@@ -55,6 +61,8 @@ export const reviewProfessionalVerificationInput = z.object({
   verificationId: z.uuid(),
   decision: z.enum(["approve", "name_mismatch", "insufficient_evidence"]),
 })
+
+export const withdrawVerificationInput = z.object({ verificationId: z.uuid(), reason: withdrawalReason })
 
 export const professionalQueueInput = z.object({
   page: z.number().int().nonnegative().max(10_000).default(0),
@@ -74,6 +82,8 @@ export const professionalQueueSchema = z.object({
     freeMail: z.boolean(),
     phoneConfirmed: z.boolean(),
     accountCreatedAt: z.iso.datetime(),
+    /** The last time ops withdrew this booker's verification, if they ever did. */
+    previousWithdrawal: z.object({ reason: withdrawalReason, withdrawnAt: z.iso.datetime() }).nullable(),
   })),
   pendingCount: z.number().int().nonnegative(),
   /** Median age of submissions waiting now. */
@@ -86,5 +96,38 @@ export const professionalQueueSchema = z.object({
   hasMore: z.boolean(),
 })
 
+export const professionalApprovalsInput = z.object({
+  view: z.enum(["verified", "withdrawn"]),
+  /** Matches part of the submitted name, company or sign-in email. */
+  query: z.string().trim().min(2).max(120).optional(),
+  page: z.number().int().nonnegative().max(10_000).default(0),
+})
+
+export const professionalApprovalSchema = z.object({
+  id: z.uuid(),
+  method,
+  reference: z.string().nullable(),
+  submittedName: z.string().nullable(),
+  companyName: z.string().nullable(),
+  signInEmail: z.string().nullable(),
+  approvedAt: z.iso.datetime(),
+  approvedBy: z.string().nullable(),
+  /** Roles a withdrawal would take off the open-roles board. */
+  publishedRoles: z.number().int().nonnegative(),
+  withdrawal: z.object({
+    reason: withdrawalReason,
+    withdrawnAt: z.iso.datetime(),
+    withdrawnBy: z.string().nullable(),
+  }).nullable(),
+})
+
+export const professionalApprovalsSchema = z.object({
+  entries: z.array(professionalApprovalSchema),
+  hasMore: z.boolean(),
+})
+
+export type ProfessionalWithdrawalReason = z.infer<typeof withdrawalReason>
+export type ProfessionalApproval = z.infer<typeof professionalApprovalSchema>
+export type ProfessionalApprovals = z.infer<typeof professionalApprovalsSchema>
 export type ProfessionalVerificationState = z.infer<typeof professionalVerificationStateSchema>
 export type ProfessionalQueue = z.infer<typeof professionalQueueSchema>

@@ -259,7 +259,8 @@ raised_hands             talent_id, role_id, created_at
 ```
 verifications            id, user_id, tier(phone|id|professional), provider,
                          provider_ref, status, evidence jsonb,
-                         reviewed_by, reviewed_at, expires_at
+                         reviewed_by, reviewed_at, expires_at,
+                         withdrawn_at, withdrawn_by, withdrawal_reason
 reports                  id, reporter_id, subject_type, subject_id, reason,
                          detail, status, resolution, handled_by, created_at
 moderation_events        id, subject_type, subject_id, source(auto|human),
@@ -567,6 +568,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 
 - The **booker gate is enforced in middleware** (`verifiedBooker`), not in the UI. An unverified booker may browse the deck but cannot swipe right, message, or publish a role.
 - Manual professional review runs through the admin queue and sits on the booker activation path, so it is prioritised in the ops console (§7.9).
+- Ops can **withdraw** a professional approval with a reason (`admin.verification.withdraw`). The booker loses access at once: published roles come off the board and unanswered interests close. Matches and chats stay. The approval record is kept, there is no undo, and the booker may apply again.
 - Only provider references and outcomes are stored (§5.8).
 - Name-mismatch retries are expected to be common on Nigerian IDs; the flow allows up to 3 attempts with clear guidance before routing to manual review.
 

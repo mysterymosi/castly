@@ -4,6 +4,7 @@ import type { DeckGoal, deckSetGoalInput, deckSwipeInput } from "@workspace/sche
 import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm"
 import type { z } from "zod"
 
+import { assertApprovedForUpdate } from "../booker/verification.js"
 import { recordInterest, withdrawInterest } from "../interest/service.js"
 import { DeckError } from "./errors.js"
 
@@ -101,6 +102,7 @@ async function countInterest(tx: Tx, talentId: string, delta: 1 | -1, day: Date 
  */
 export async function swipeCard(db: Db, bookerId: string, input: z.output<typeof deckSwipeInput>) {
   return db.transaction(async (tx) => {
+    if (input.direction === "interest") await assertApprovedForUpdate(tx, bookerId)
     const session = await lockSession(tx, bookerId, input.sessionId)
     const [card] = await tx
       .select({ talentId: schema.deckQueue.talentId, servedAt: schema.deckQueue.servedAt })
