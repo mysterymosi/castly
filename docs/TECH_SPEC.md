@@ -205,9 +205,10 @@ Each section's display settings are fixed defaults in `portfolio-layout.ts`; the
 booker_profiles          user_id(pk), vertical, company_name, cac_number,
                          city_id, typical_project_types[], verification_tier
 projects                 id, booker_id, name, type, status, created_at
-roles                    id, project_id, name, brief, category_id,
+roles                    id, project_id, name, brief, category_id, city_id,
                          requirements jsonb, shoot_window, rate_min, rate_max,
-                         is_published, published_at
+                         is_published, published_at,
+                         board_removed_at, board_removed_by, board_removal_reason
                          ^ is_published drives the open-roles board (§7.4)
 shortlists               id, booker_id, role_id nullable, name
 shortlist_entries        shortlist_id, talent_id, note, rank, added_at
@@ -361,7 +362,7 @@ A single SQL query against `talent_search`, returning roughly 500 candidates.
 - Any standard-tier filters the booker has applied
 - Sensitive-tier filters **only if a role with a non-empty brief is active** (§7.3.1)
 
-**Pre-ordering**: `quality_score DESC` with a session-seeded random tiebreak, so two bookers in the same vertical do not receive identical decks.
+**Pre-ordering**: `quality_score DESC` with a session-seeded random tiebreak, so two bookers in the same vertical do not receive identical decks. When a role is active, talent who raised a hand for it come first, so the row limit never drops them (PRD §7.4); scoring still decides their position.
 
 Candidate generation must stay under ~120ms p95. It is the only database round trip in the hot path.
 
@@ -552,7 +553,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 - `openRole.browse` filters to the talent's categories and location by default.
 - `openRole.raiseHand` enforces the weekly cap (default 5) in a transaction, writes `raised_hands`, and thereby sets the `raisedHandFlag` input to §7.2 scoring.
 - **A guard in the subscription service forbids any plan from granting extra or boosted raises** (§7.4, §3.3). Encoded as a test, not just a policy.
-- `whosHiring` returns recently active bookers by vertical with no contact affordance.
+- `whosHiring` returns how many approved bookers of each vertical opened a deck in the last 7 days. Totals only: no names and no contact affordance.
 
 ---
 

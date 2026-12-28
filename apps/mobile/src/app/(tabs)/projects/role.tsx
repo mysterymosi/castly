@@ -23,7 +23,7 @@ import { useTokens } from "@/hooks/use-tokens"
 import { haptics } from "@/lib/haptics"
 import { RangeSlider } from "@/projects/range-slider"
 import { ChoiceChip, SHEET_EDGES, SheetHeader, sheetNameStyle } from "@/projects/sheet"
-import { dateRange, Kicker, nairaCompact } from "@/projects/ui"
+import { dateRange, Kicker, nairaCompact, rateRange } from "@/projects/ui"
 import { trpcQuery } from "@/trpc/query-client"
 
 const BRIEF_MAX = 5000
@@ -32,13 +32,6 @@ const NAME_MAX = 120
 /** The day-rate slider moves in ₦10k steps up to ₦1m; its far end means "no maximum". */
 const RATE_STEP = 10_000
 const RATE_TOP = 1_000_000
-
-function rateText(min: number | null, max: number | null) {
-  if (min !== null && max !== null) return `${nairaCompact(min)} – ${nairaCompact(max)}`
-  if (min !== null) return `From ${nairaCompact(min)}`
-  if (max !== null) return `Up to ${nairaCompact(max)}`
-  return "Any"
-}
 
 export default function RoleFormScreen() {
   const { projectId, roleId } = useLocalSearchParams<{ projectId: string; roleId?: string }>()
@@ -75,8 +68,8 @@ export default function RoleFormScreen() {
 }
 
 /**
- * The role sheet, laid out like the new-project one: name, category, the brief, then the shoot
- * window and day rate. Fields start from the saved role once, at mount: a background refetch of the
+ * The role sheet, laid out like the new-project one: name, category, location, the brief, then the
+ * shoot window and day rate. Fields start from the saved role once, at mount: a background refetch of the
  * project never overwrites what the booker is typing.
  */
 function RoleForm({
@@ -97,6 +90,7 @@ function RoleForm({
   const [name, setName] = useState(role?.name ?? "")
   const [brief, setBrief] = useState(role?.brief ?? "")
   const [categoryId, setCategoryId] = useState<string | null>(role?.categoryId ?? null)
+  const [cityId, setCityId] = useState<string | null>(role?.cityId ?? null)
   const [startsOn, setStartsOn] = useState<string | null>(role?.shootStartsOn ?? null)
   const [endsOn, setEndsOn] = useState<string | null>(role?.shootEndsOn ?? null)
   const [datesOpen, setDatesOpen] = useState(false)
@@ -138,6 +132,7 @@ function RoleForm({
       name: name.trim(),
       brief: brief.trim() || null,
       categoryId,
+      cityId,
       shootStartsOn: startsOn,
       shootEndsOn: endsOn,
       rateMin,
@@ -208,6 +203,24 @@ function RoleForm({
                 onPress={() => {
                   haptics.selection()
                   setCategoryId(categoryId === category.id ? null : category.id)
+                }}
+              />
+            ))}
+          </View>
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Kicker size={11}>Location · optional</Kicker>
+          <View className="flex-row flex-wrap" style={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Location">
+            {options.cities.map((city) => (
+              <ChoiceChip
+                key={city.id}
+                label={city.name}
+                testID={`role-city-${city.slug}`}
+                selected={cityId === city.id}
+                onPress={() => {
+                  haptics.selection()
+                  setCityId(cityId === city.id ? null : city.id)
                 }}
               />
             ))}
@@ -290,7 +303,7 @@ function RoleForm({
                 Day rate
               </Text>
               <Text variant="body-strong" tone={rateMin === null && rateMax === null ? "muted" : "default"} style={{ fontSize: 15 }}>
-                {rateText(rateMin, rateMax)}
+                {rateRange(rateMin, rateMax) ?? "Any"}
               </Text>
             </View>
             <RangeSlider

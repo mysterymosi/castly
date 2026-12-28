@@ -4,6 +4,7 @@ import type { PgBoss } from "pg-boss"
 import { z } from "zod"
 
 import { interestHeadline } from "../interest/copy.js"
+import { openRoleOnBoard } from "../open-role/service.js"
 import { receiptQueue, type PushJob } from "./fanout.js"
 
 const {
@@ -142,6 +143,10 @@ async function notificationBody(db: Db, job: PushJob) {
           )
         )
       return row ? "You have a new message." : null
+    }
+    case "open_role": {
+      const role = await openRoleOnBoard(db, job.userId, job.subjectId)
+      return role ? `New open role in ${role.cityName}: ${role.name}` : null
     }
   }
 }

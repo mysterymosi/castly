@@ -260,6 +260,34 @@
       "when": 1798041022301,
       "tag": "0036_booker_avatar",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798228971447,
+      "tag": "0037_role_board",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798250416535,
+      "tag": "0038_raised_hands",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798253693782,
+      "tag": "0039_open_role_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798337613302,
+      "tag": "0040_role_removal_prohibited_question",
+      "breakpoints": true
     }
   ]
 }

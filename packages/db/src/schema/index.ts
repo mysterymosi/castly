@@ -7,6 +7,7 @@ export * from "./search.js"
 export * from "./booker.js"
 export * from "./deck.js"
 export * from "./interest.js"
+export * from "./open-role.js"
 export * from "./conversation.js"
 export * from "./notification.js"
 export * from "./safety.js"
@@ -67,6 +68,7 @@ export const rlsTables = [
   "profile_views",
   "interests",
   "matches",
+  "raised_hands",
   "conversations",
   "notification_prefs",
   "push_notifications",

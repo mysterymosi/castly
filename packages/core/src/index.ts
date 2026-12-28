@@ -85,3 +85,5 @@ export {
   type FilterAttributeTier,
 } from "./sensitive-filter-guard.js"
 export { verticalCategoryMatch, type VerticalCategoryWeights } from "./vertical-category-match.js"
+export { DEFAULT_RAISE_WEEKLY_CAP, RAISE_WEEKLY_CAP_KEY, raiseWeeklyCapFromRows } from "./raised-hand.js"
+export { can, isNeverSold, PLANS, type PlanGrants } from "./entitlements.js"

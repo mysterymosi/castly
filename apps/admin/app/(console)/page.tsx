@@ -7,6 +7,11 @@ const tools = [
     body: "Review professional submissions and track how long bookers have been waiting.",
   },
   {
+    href: "/open-roles",
+    title: "Open roles",
+    body: "Read the briefs on the open-roles board and take down any that ask for a fee or break the rules.",
+  },
+  {
     href: "/deck",
     title: "Deck inspector",
     body: "Run a booker's deck without touching it, or open one of their sessions, and see why each card ranked where it did.",

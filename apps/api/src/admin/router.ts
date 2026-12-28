@@ -7,6 +7,8 @@ import {
   adminDeckRunSchema,
   adminDeckSessionInput,
   adminDeckSessionSchema,
+  adminOpenRolesInput,
+  adminOpenRolesSchema,
   adminSensitiveAuditInput,
   adminSensitiveAuditSchema,
   healthSchema,
@@ -14,13 +16,16 @@ import {
   professionalQueueSchema,
   rankingSettingsSchema,
   rankingSettingUpdateInput,
+  removeOpenRoleInput,
   reviewProfessionalVerificationInput,
+  roleIdInput,
   updateVerticalWeightInput,
   verticalWeightsStateSchema,
 } from "@workspace/schema"
 
 import { listVerticalWeights, setVerticalWeight } from "../booker/vertical-weights.js"
 import { listProfessionalVerifications, reviewProfessionalVerification } from "../booker/professional-review.js"
+import { listForModeration, liftRemoval, removeFromBoard } from "../open-role/moderation.js"
 import { callProcedure } from "../trpc/errors.js"
 import { inspectorBooker, inspectSession, runInspectorDeck, searchBookers } from "./deck-inspector.js"
 import { listRankingSettings, updateRankingSetting } from "./ranking-settings.js"
@@ -59,6 +64,25 @@ export const adminRouter = router({
       .input(adminBookerSearchInput)
       .output(adminBookerSearchSchema)
       .query(({ ctx, input }) => callProcedure(() => searchBookers(ctx.db, input.query))),
+  }),
+
+  openRoles: router({
+    list: adminProcedure
+      .input(adminOpenRolesInput)
+      .output(adminOpenRolesSchema)
+      .query(({ ctx, input }) => callProcedure(() => listForModeration(ctx.db, input))),
+
+    /** Takes a role off the board, e.g. one that asks talent for a fee. It stays off until `restore`. */
+    unpublish: adminProcedure
+      .input(removeOpenRoleInput)
+      .output(healthSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => removeFromBoard(ctx.db, ctx.userId, input))),
+
+    /** Lets the booker publish a removed role again. */
+    restore: adminProcedure
+      .input(roleIdInput)
+      .output(healthSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => liftRemoval(ctx.db, input.roleId))),
   }),
 
   sensitiveAudit: router({

@@ -14,7 +14,7 @@ const BAR_BOTTOM = 18
 
 /**
  * The web tab bar, drawn to the design (native builds use the system bar, `app-tabs.tsx`): a hairline, equal columns, the
- * viewfinder for the deck. One mode's tabs at a time: talent sees Inbox and Studio; bookers
+ * viewfinder for the deck. One mode's tabs at a time: talent sees Roles, Inbox and Studio; bookers
  * Discover, Projects, Inbox and Profile. Studio and Profile hold the mode switch and Settings.
  */
 export default function AppTabs() {
@@ -22,7 +22,11 @@ export default function AppTabs() {
   const talent = useActiveMode() === "talent"
   const bar = (
     <TabBar bottom={Math.max(BAR_BOTTOM, insets.bottom - 16)}>
-      {talent ? null : (
+      {talent ? (
+        <TabTrigger name="open-roles" href="/open-roles" asChild>
+          <TabButton icon="projects" label="Roles" />
+        </TabTrigger>
+      ) : (
         <>
           <TabTrigger name="discover" href="/discover" asChild>
             <TabButton icon="viewfinder" label="Discover" />

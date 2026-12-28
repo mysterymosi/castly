@@ -11,6 +11,7 @@ import { InterestError } from "../interest/errors.js"
 import { MatchError } from "../match/errors.js"
 import { MediaError } from "../media/errors.js"
 import { MessageError } from "../message/errors.js"
+import { OpenRoleError } from "../open-role/errors.js"
 import { ProjectError } from "../project/errors.js"
 import { StudioError } from "../talent/errors.js"
 import { PublicReadRateLimited } from "../talent/public-rate-limit.js"
@@ -86,6 +87,8 @@ const adminCode = {
   audit_cursor_not_found: "BAD_REQUEST",
   booker_not_found: "NOT_FOUND",
   invalid_ranking_setting: "BAD_REQUEST",
+  role_not_on_board: "CONFLICT",
+  role_not_removed: "CONFLICT",
   verification_not_pending: "CONFLICT",
   verification_self_review: "PRECONDITION_FAILED",
   verification_manual_decision: "BAD_REQUEST",
@@ -99,7 +102,19 @@ const projectCode = {
   unknown_category: "BAD_REQUEST",
   invalid_requirement: "BAD_REQUEST",
   sensitive_requires_brief: "BAD_REQUEST",
-  publish_unavailable: "FORBIDDEN",
+  unknown_city: "BAD_REQUEST",
+  board_incomplete: "PRECONDITION_FAILED",
+  removed_from_board: "FORBIDDEN",
+  shoot_over: "PRECONDITION_FAILED",
+  approval_lapsed: "FORBIDDEN",
+} as const
+
+const openRoleCode = {
+  role_not_open: "NOT_FOUND",
+  already_raised: "CONFLICT",
+  weekly_cap_reached: "TOO_MANY_REQUESTS",
+  portfolio_not_live: "PRECONDITION_FAILED",
+  category_mismatch: "PRECONDITION_FAILED",
 } as const
 
 const matchCode = {
@@ -133,6 +148,13 @@ export function throwTrpc(error: unknown): never {
   if (error instanceof ProjectError) {
     throw new TRPCError({
       code: projectCode[error.code],
+      message: error.message,
+      cause: error,
+    })
+  }
+  if (error instanceof OpenRoleError) {
+    throw new TRPCError({
+      code: openRoleCode[error.code],
       message: error.message,
       cause: error,
     })

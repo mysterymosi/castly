@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth"
 
 const nav = [
   { href: "/verification", label: "Verification" },
+  { href: "/open-roles", label: "Open roles" },
   { href: "/deck", label: "Deck inspector" },
   { href: "/sensitive-audit", label: "Sensitive audit" },
   { href: "/ranking", label: "Ranking settings" },

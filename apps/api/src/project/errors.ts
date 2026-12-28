@@ -6,7 +6,11 @@ export type ProjectErrorCode =
   | "unknown_category"
   | "invalid_requirement"
   | "sensitive_requires_brief"
-  | "publish_unavailable"
+  | "unknown_city"
+  | "board_incomplete"
+  | "removed_from_board"
+  | "shoot_over"
+  | "approval_lapsed"
 
 export class ProjectError extends Error {
   readonly code: ProjectErrorCode

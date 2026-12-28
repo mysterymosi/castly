@@ -1,0 +1,1 @@
+ALTER TYPE "public"."board_removal_reason" ADD VALUE 'prohibited_question' BEFORE 'policy_breach';

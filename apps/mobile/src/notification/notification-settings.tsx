@@ -15,6 +15,7 @@ const icons = {
   match: "card",
   message: "message",
   brief: "brief",
+  open_role: "briefcase",
 } as const
 
 const labels = {
@@ -22,6 +23,7 @@ const labels = {
   match: "New matches",
   message: "New messages",
   brief: "Role briefs",
+  open_role: "New open roles",
 }
 
 export function NotificationSettings({
@@ -105,7 +107,9 @@ function NativeNotificationSettings({
           subtitle={
             item.category === "brief" && item.enabled && item.cadence === "weekly"
               ? "In a weekly digest"
-              : undefined
+              : item.category === "open_role" && item.enabled && item.frequencyCap === 1
+                ? "For talent, at most one a day"
+                : undefined
           }
           trailing={
             <Switch

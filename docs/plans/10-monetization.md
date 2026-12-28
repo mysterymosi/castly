@@ -24,6 +24,8 @@ Store billing (Apple/Google IAP) remains unresolved; schema allows `provider ∈
 
 **Never** `extra_open_role_raises` or `boosted_raises` — M9 test remains green.
 
+**Starting point (from 9.6).** `packages/core/src/entitlements.ts` already has `can` and an empty `PLANS`. Add plans there. Any feature name about raises, hands or open roles is refused, and `entitlements.test.ts` and `open-role/unsellable.guard.test.ts` must stay as they are.
+
 No feature file checks `plan === 'pro'`.
 
 **Acceptance.** Grep CI or unit: `plan ===` / `plan ==` outside `packages/core` entitlements module fails a lint/test. `can(user, 'extra_open_role_raises')` is always false.

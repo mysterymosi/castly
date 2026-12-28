@@ -18,6 +18,7 @@ import { matchRouter } from "../match/router.js"
 import { mediaRouter } from "../media/router.js"
 import { messageRouter } from "../message/router.js"
 import { notificationRouter } from "../notification/router.js"
+import { openRoleRouter } from "../open-role/router.js"
 import { projectRouter, roleRouter } from "../project/router.js"
 import { searchRouter } from "../search/router.js"
 import { shortlistRouter } from "../shortlist/router.js"
@@ -185,6 +186,7 @@ export const appRouter = router({
   media: mediaRouter,
   message: messageRouter,
   notification: notificationRouter,
+  openRole: openRoleRouter,
   project: projectRouter,
   role: roleRouter,
   search: searchRouter,

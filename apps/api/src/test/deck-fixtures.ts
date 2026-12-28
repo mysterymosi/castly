@@ -175,7 +175,8 @@ export async function cleanupDeckFixtures() {
   for (const key of createdWeightKeys.splice(0)) {
     await db.delete(schema.rankingWeights).where(eq(schema.rankingWeights.key, key))
   }
-  for (const id of createdCategoryIds.splice(0)) {
+  // Newest first: a test may have made a later category the child of an earlier one.
+  for (const id of createdCategoryIds.splice(0).reverse()) {
     await db.delete(schema.categories).where(eq(schema.categories.id, id))
   }
   for (const id of createdCityIds.splice(0)) {
