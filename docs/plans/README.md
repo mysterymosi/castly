@@ -22,6 +22,7 @@ A first release is **milestones 1–7**: a talent can build and publish a portfo
 | 5 | [Deck v1](05-deck-v1.md) | Card, ranking, swipe, shortlists |
 | 6 | [Match loop](06-match-loop.md) | Interests, matches, chat, notifications |
 | 7 | [Trust](07-trust.md) | Verification gate, moderation, admin queues |
+| 7b | [Verification outcomes](07b-verification-outcomes.md) | Withdraw a booker's approval, notify them of results |
 | 8 | [Filters](08-filters.md) | Filter UI, sensitive-tier guard, saved filters |
 | 9 | [Open roles](09-open-roles.md) | Board, raise-a-hand, who's hiring |
 | 10 | [Monetization](10-monetization.md) | Castly Pro, Paystack, entitlements |
