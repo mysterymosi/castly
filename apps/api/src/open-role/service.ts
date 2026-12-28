@@ -1,11 +1,10 @@
 import { RAISE_WEEKLY_CAP_KEY, raiseWeeklyCapFromRows } from "@workspace/core"
 import { schema, type Db } from "@workspace/db"
-import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, removeOpenRoleInput, WhosHiring } from "@workspace/schema"
+import type { browseOpenRolesInput, OpenRoleList, RaiseAllowance, WhosHiring } from "@workspace/schema"
 import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, ne, not, or, sql, type SQLWrapper } from "drizzle-orm"
 import { alias } from "drizzle-orm/pg-core"
 import type { z } from "zod"
 
-import { AdminError } from "../admin/errors.js"
 import { activeProfessionalApproval } from "../booker/verification.js"
 import { OpenRoleError } from "./errors.js"
 
@@ -55,10 +54,20 @@ async function talentScope(db: Reader, talentId: string) {
   }
 }
 
+/** Published, by an active booker (`users`), for a shoot that isn't over: what any talent can see. */
+export function boardVisible() {
+  const lastDay = sql`coalesce(${roles.shootEndsOn}, ${roles.shootStartsOn})`
+  return and(
+    eq(roles.isPublished, true),
+    eq(users.status, "active"),
+    sql`(${lastDay} is null or ${lastDay} >= (now() at time zone 'Africa/Lagos')::date)`,
+  )!
+}
+
 /**
  * Which roles this talent's board can hold, for a query on `roles` joined to `projects` and
- * `users` (the booker). Leaves out a suspended booker's roles, the talent's own (one account can
- * be both talent and booker), any across a block in either direction, and finished shoots.
+ * `users` (the booker). Beyond `boardVisible`, leaves out the talent's own (one account can be
+ * both talent and booker) and any across a block in either direction.
  * `talentId` is one talent, or a column when asking about many.
  */
 function onBoardFor(db: Reader, talentId: string | SQLWrapper) {
@@ -71,14 +80,7 @@ function onBoardFor(db: Reader, talentId: string | SQLWrapper) {
         and(eq(blocks.blockerId, projects.bookerId), eq(blocks.blockedId, talentId)),
       ),
     )
-  const lastDay = sql`coalesce(${roles.shootEndsOn}, ${roles.shootStartsOn})`
-  return and(
-    eq(roles.isPublished, true),
-    eq(users.status, "active"),
-    ne(projects.bookerId, talentId),
-    not(exists(blocked)),
-    sql`(${lastDay} is null or ${lastDay} >= (now() at time zone 'Africa/Lagos')::date)`,
-  )
+  return and(boardVisible(), ne(projects.bookerId, talentId), not(exists(blocked)))
 }
 
 /** The cap is read fresh, not cached: ops lower it to stop spam, which can't wait. */
@@ -324,28 +326,4 @@ export async function whosHiring(db: Db, talentId: string): Promise<WhosHiring> 
     // "Other" last whatever its size; ties keep the enum's order.
     .orderBy(sql`${bookerProfiles.vertical} = 'other'`, desc(active), asc(bookerProfiles.vertical))
   return { verticals }
-}
-
-/** Ops takedown. The role and its project stay; only the board listing goes, and stays gone. */
-export async function removeFromBoard(
-  db: Db,
-  adminId: string,
-  input: z.output<typeof removeOpenRoleInput>,
-) {
-  const removed = await db
-    .update(roles)
-    .set({
-      isPublished: false,
-      publishedAt: null,
-      boardRemovedAt: new Date(),
-      boardRemovedBy: adminId,
-      boardRemovalReason: input.reason,
-      updatedAt: new Date(),
-    })
-    .where(and(eq(roles.id, input.roleId), eq(roles.isPublished, true)))
-    .returning({ id: roles.id })
-  if (removed.length === 0) {
-    throw new AdminError("This role is not on the open-roles board", "role_not_on_board")
-  }
-  return { ok: true as const }
 }

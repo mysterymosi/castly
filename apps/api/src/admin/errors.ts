@@ -3,6 +3,7 @@ export type AdminErrorCode =
   | "booker_not_found"
   | "invalid_ranking_setting"
   | "role_not_on_board"
+  | "role_not_removed"
   | "verification_not_pending"
   | "verification_self_review"
   | "verification_manual_decision"

@@ -61,7 +61,7 @@ const roleFieldsSchema = z
   })
 
 /** Why ops took a role off the open-roles board. */
-export const boardRemovalReasonSchema = z.enum(["fee_solicitation", "policy_breach"])
+export const boardRemovalReasonSchema = z.enum(["fee_solicitation", "prohibited_question", "policy_breach"])
 
 export const roleSchema = z.object({
   id: z.uuid(),
@@ -80,8 +80,9 @@ export const roleSchema = z.object({
   requirements: z.record(z.string(), roleRequirementSchema),
   /** On the open-roles board. Off by default; only `role.publish` turns it on. */
   isPublished: z.boolean(),
-  /** Set when ops removed the role from the board; it cannot be published again. */
-  boardRemoval: boardRemovalReasonSchema.nullable(),
+  /** Set when ops removed the role from the board; the booker cannot publish it until ops allow it. */
+  /** An installed app reads a reason added after it shipped as a general breach. */
+  boardRemoval: boardRemovalReasonSchema.catch("policy_breach").nullable(),
   /** The booker's shortlist for this role, once the deck has made one. */
   shortlistId: z.uuid().nullable(),
   /** Talents on that shortlist. */
@@ -226,10 +227,48 @@ export const whosHiringSchema = z.object({
 /** `admin.openRoles.unpublish` */
 export const removeOpenRoleInput = z.object({ roleId: z.uuid(), reason: boardRemovalReasonSchema })
 
+/** `admin.openRoles.list` */
+export const adminOpenRolesInput = z.object({
+  view: z.enum(["published", "removed"]),
+  page: z.number().int().nonnegative().max(10_000).default(0),
+})
+
+/** A brief as ops reviews it. Leaves out the project name, which can name a confidential casting. */
+export const adminOpenRoleSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  brief: z.string().nullable(),
+  categoryName: z.string().nullable(),
+  cityName: z.string().nullable(),
+  booker: z.object({
+    id: z.uuid(),
+    email: z.string().nullable(),
+    companyName: z.string().nullable(),
+    verified: z.boolean(),
+  }),
+  /** Null once removed. */
+  publishedAt: z.iso.datetime().nullable(),
+  /** The booker changed the role while it was on the board, so an earlier check may not hold. */
+  editedSincePublish: z.boolean(),
+  /** False for a published role talent can't see now: its shoot is over or its booker is suspended. */
+  visible: z.boolean(),
+  removal: z
+    .object({
+      reason: boardRemovalReasonSchema,
+      removedAt: z.iso.datetime(),
+      removedBy: z.string().nullable(),
+    })
+    .nullable(),
+})
+
+export const adminOpenRolesSchema = z.object({ entries: z.array(adminOpenRoleSchema), hasMore: z.boolean() })
+
 export type OpenRole = z.infer<typeof openRoleSchema>
 export type OpenRoleList = z.infer<typeof openRoleListSchema>
 export type WhosHiring = z.infer<typeof whosHiringSchema>
 export type RaiseAllowance = z.infer<typeof raiseAllowanceSchema>
+export type AdminOpenRole = z.infer<typeof adminOpenRoleSchema>
+export type AdminOpenRoles = z.infer<typeof adminOpenRolesSchema>
 export type BoardRemovalReason = z.infer<typeof boardRemovalReasonSchema>
 export type RoleRequirement = z.infer<typeof roleRequirementSchema>
 export type RoleRequirements = z.infer<typeof roleRequirementsSchema>

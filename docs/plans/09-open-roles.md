@@ -12,7 +12,7 @@
 
 ### 9.1 Publish toggle
 
-**Status:** Done. Checked on the iOS simulator (publish, unpublish, missing fields, removed role, verification prompt). `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role; the ops page follows in 9.8. Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
+**Status:** Done. Checked on the iOS simulator (publish, unpublish, missing fields, removed role, verification prompt). `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role until ops allow it again (9.8). Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
 
 `role.publish` / `unpublish`. Default off. Published role shows brief, category, location, shoot window, rate range if given, booker verification status.
 
@@ -71,6 +71,8 @@ Talent: new open role matching their categories (respect frequency caps from M6)
 **Acceptance.** Publishing a matching role notifies once, not on every board refresh.
 
 ### 9.8 Open-role moderation
+
+**Status:** Done. Checked in a browser (list, takedown, a row another admin already changed, allowing again) and on the iOS simulator (the booker's message). Ops console page `/open-roles` with Published and Taken down lists; API in `apps/api/src/open-role/moderation.ts` (`admin.openRoles.list | unpublish | restore`). Published is ordered by last change, so a brief edited after it was checked returns to the top, marked "Edited since". Roles talent can't see now (shoot over, booker suspended) are listed and marked. A third removal reason, `prohibited_question` (migration `0040`), covers briefs that ask for anything in the prohibited tier (PRD §7.3.1). `restore` lets the booker publish again but does not publish the role, and it clears the removal, so no history of it is kept. An installed app shows a removal reason it doesn't know as a general breach. Taking a role down does not suspend the booker or notify them. Tests: `src/open-role/moderation.integration.test.ts`, `packages/schema/src/project.test.ts`.
 
 Admin list of published briefs; remove if fee solicitation or policy breach.
 

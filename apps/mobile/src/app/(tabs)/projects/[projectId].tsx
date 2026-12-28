@@ -85,6 +85,9 @@ function Header({ project, onOptions }: { project: ProjectDetail; onOptions: (()
 
 function boardCaption(role: Role) {
   if (role.boardRemoval === "fee_solicitation") return "Removed by Castly for asking talent to pay."
+  if (role.boardRemoval === "prohibited_question") {
+    return "Removed by Castly for asking about something we don't allow, such as religion or marital status."
+  }
   if (role.boardRemoval) return "Removed by Castly for breaking our rules."
   return role.isPublished ? "Talent can see this role." : "Off. Only you can see this role."
 }

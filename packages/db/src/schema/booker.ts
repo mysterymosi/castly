@@ -159,6 +159,8 @@ export const projects = pgTable(
 /** Why ops took a role off the open-roles board. */
 export const boardRemovalReason = pgEnum("board_removal_reason", [
   "fee_solicitation",
+  /** Asks for something we never collect, such as religion or marital status (PRD §7.3.1). */
+  "prohibited_question",
   "policy_breach",
 ])
 
@@ -191,7 +193,7 @@ export const roles = pgTable(
     /** Drives the open-roles board. Opt-in per role: only `role.publish` turns it on. */
     isPublished: boolean("is_published").notNull().default(false),
     publishedAt: timestamptz("published_at"),
-    /** Set when ops takes the role off the board. The booker cannot publish it again. */
+    /** Set when ops takes the role off the board. The booker cannot publish it until ops lift this. */
     boardRemovedAt: timestamptz("board_removed_at"),
     boardRemovedBy: uuid("board_removed_by").references(() => users.id, { onDelete: "set null" }),
     boardRemovalReason: boardRemovalReason("board_removal_reason"),
