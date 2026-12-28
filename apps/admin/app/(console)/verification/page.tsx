@@ -1,4 +1,9 @@
-import { professionalMethodLabels, professionalQueueInput, type ProfessionalQueue } from "@workspace/schema"
+import {
+  professionalApprovalsInput,
+  professionalMethodLabels,
+  professionalQueueInput,
+  type ProfessionalQueue,
+} from "@workspace/schema"
 import type { Metadata } from "next"
 import Link from "next/link"
 
@@ -6,35 +11,15 @@ import { TableFrame } from "@/components/deck-parts"
 import { adminCall } from "@/lib/api"
 import { dateTime, param } from "@/lib/format"
 
+import { Approvals } from "./approvals"
+import { Evidence } from "./evidence"
 import { QueueAge } from "./queue-age"
+import { withdrawalReasonLabels } from "./reasons"
 import { ReviewForm } from "./review-form"
 
 export const metadata: Metadata = { title: "Booker verification · Castly ops" }
 
 type Entry = ProfessionalQueue["entries"][number]
-
-function Evidence({ entry }: { entry: Entry }) {
-  const reference = entry.reference
-  if (!reference) return <span className="text-muted-foreground">Reference unavailable</span>
-  if (entry.method === "work_email") return <span>{reference.replaceAll("_", ".")}</span>
-
-  let href: string | undefined
-  if (entry.method === "cac") href = "https://icrp.cac.gov.ng/public-search/"
-  else if (/^nm\d{5,12}$/.test(reference)) href = `https://www.imdb.com/name/${reference}/`
-  else if (/^tt\d{5,12}$/.test(reference)) href = `https://www.imdb.com/title/${reference}/`
-  else if (/^yt-[A-Za-z0-9_-]{11}$/.test(reference)) href = `https://www.youtube.com/watch?v=${reference.slice(3)}`
-
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <span className="font-mono">{reference}</span>
-      {href ? (
-        <a href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4">
-          {entry.method === "cac" ? "Open CAC public search" : "Open public credit"}
-        </a>
-      ) : null}
-    </div>
-  )
-}
 
 /** Whole days, hours or minutes: enough to compare waits at a glance. */
 function duration(totalSeconds: number) {
@@ -77,18 +62,61 @@ function Applicant({ entry, measuredAt }: { entry: Entry; measuredAt: string }) 
   )
 }
 
+const views = [
+  { view: "waiting", label: "Waiting", href: "/verification" },
+  { view: "verified", label: "Verified", href: "/verification?view=verified" },
+  { view: "withdrawn", label: "Withdrawn", href: "/verification?view=withdrawn" },
+] as const
+
+const descriptions = {
+  waiting: "Professional submissions, oldest first.",
+  verified: "Bookers who can contact talent and publish roles, latest approval first.",
+  withdrawn: "Approvals ops have withdrawn, latest first. A booker here may have been approved again since.",
+}
+
+/** Waiting for review by default; the other two views list approvals. */
 export default async function VerificationPage({ searchParams }: PageProps<"/verification">) {
-  const raw = param((await searchParams).page)
-  const params = professionalQueueInput.safeParse({ page: raw === undefined ? undefined : Number(raw) })
-  const page = params.success ? params.data.page : 0
-  const queue = await adminCall((api) => api.admin.verification.queue.query({ page }))
+  const raw = await searchParams
+  const rawPage = param(raw.page)
+  const page = rawPage === undefined ? undefined : Number(rawPage)
+  const query = param(raw.q)?.trim()
+  const approvals = professionalApprovalsInput.safeParse({
+    view: param(raw.view),
+    // One character is too short to search for, so it lists everyone.
+    query: query && query.length >= 2 ? query : undefined,
+    page,
+  })
+  const queueParams = professionalQueueInput.safeParse({ page })
+  const view = approvals.success ? approvals.data.view : "waiting"
 
   return (
     <>
       <header className="flex flex-col gap-1">
         <h1 className="text-lg font-medium">Booker verification</h1>
-        <p className="text-xs text-muted-foreground">Professional submissions, oldest first.</p>
+        <p className="text-xs text-muted-foreground">{descriptions[view]}</p>
       </header>
+      <nav aria-label="Verification lists" className="flex gap-4 text-sm">
+        {views.map((item) => (
+          <Link
+            key={item.view}
+            href={item.href}
+            aria-current={item.view === view ? "page" : undefined}
+            className="text-muted-foreground underline-offset-8 hover:text-foreground aria-[current=page]:font-medium aria-[current=page]:text-foreground aria-[current=page]:underline"
+          >
+            {item.label}
+          </Link>
+        ))}
+      </nav>
+      {approvals.success ? <Approvals {...approvals.data} /> : <Queue page={queueParams.success ? queueParams.data.page : 0} />}
+    </>
+  )
+}
+
+async function Queue({ page }: { page: number }) {
+  const queue = await adminCall((api) => api.admin.verification.queue.query({ page }))
+
+  return (
+    <>
       <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-lg border px-4 py-3">
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-muted-foreground">Awaiting review</dt>
@@ -135,6 +163,12 @@ export default async function VerificationPage({ searchParams }: PageProps<"/ver
                       <span className="text-muted-foreground">{entry.companyName}</span>
                     ) : null}
                     {entry.manualReview ? <span className="font-medium">Manual review · three name mismatches</span> : null}
+                    {entry.previousWithdrawal ? (
+                      <span className="font-medium">
+                        Verification withdrawn {dateTime(entry.previousWithdrawal.withdrawnAt)} ·{" "}
+                        {withdrawalReasonLabels[entry.previousWithdrawal.reason]}
+                      </span>
+                    ) : null}
                   </div>
                 </td>
                 <td><Applicant entry={entry} measuredAt={queue.measuredAt} /></td>

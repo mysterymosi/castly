@@ -31,7 +31,14 @@ function Booker({ booker }: { booker: AdminOpenRole["booker"] }) {
     <div className="flex flex-col gap-1">
       <span className="font-medium">{booker.companyName ?? "No company name"}</span>
       <span className="font-mono break-all">{booker.email ?? "No sign-in email"}</span>
-      {booker.verified ? null : <Tag>Approval lapsed</Tag>}
+      {!booker.verified ? <Tag>Not verified now</Tag> : booker.email ? (
+        <Link
+          href={`/verification?view=verified&q=${encodeURIComponent(booker.email)}`}
+          className="w-fit underline underline-offset-4"
+        >
+          Review verification
+        </Link>
+      ) : null}
     </div>
   )
 }
