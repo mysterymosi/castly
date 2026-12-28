@@ -130,7 +130,7 @@ it("is for admins only") // both procedures → FORBIDDEN for a booker
 
 ### Task 2: Tell the booker the result (API)
 
-**Status:** Not started.
+**Status:** Done. Migration `0042`. Text is chosen at delivery in `apps/api/src/booker/verification-push.ts`; `replacePush` lets a withdrawal follow an approval on the same record. Tests: `src/booker/verification-notify.integration.test.ts`. Not checked: a push arriving on a real phone.
 
 **Files:**
 - Modify: `packages/db/src/schema/notification.ts`; create migration `0042_verification_notifications` (separate from 0041)
@@ -151,7 +151,7 @@ it("is for admins only") // both procedures → FORBIDDEN for a booker
 | Evidence rejected | We couldn’t verify you from that evidence. Open Castly to try again. |
 | Withdrawn | Your professional verification was withdrawn. Open Castly to see why. |
 
-- [ ] **Step 1: Write the failing tests**, delivering through a stubbed Expo as `open-role/notify.integration.test.ts` does:
+- [x] **Step 1: Write the failing tests**, delivering through a stubbed Expo as `open-role/notify.integration.test.ts` does:
 
 ```ts
 it.each(outcomes)("sends %s") // approved, name mismatch, evidence rejected: exact body, data: { category: "verification", subjectId }
@@ -163,21 +163,21 @@ it("records nothing when a review fails with CONFLICT")
 it("respects the setting") // preferences default: { category: "verification", enabled: true, cadence: "immediate", frequencyCap: null }; disabled → no job
 ```
 
-- [ ] **Step 2: Run them.** Expected: FAIL, because the category does not exist.
+- [x] **Step 2: Run them.** Expected: FAIL, because the category does not exist.
 
-- [ ] **Step 3: Add `verification`** to `notificationCategory`, generate the migration and apply it.
+- [x] **Step 3: Add `verification`** to `notificationCategory`, generate the migration and apply it.
 
-- [ ] **Step 4: Record the push in the same transaction as the decision.** `reviewProfessionalVerification` calls `recordPush(tx, "verification", request.id, [request.userId])`, except when the mismatch creates a manual-review entry: nothing is asked of the booker then. `withdrawVerification` calls `replacePush` with `input.verificationId`. `replacePush` deletes the existing row for that key, then calls `recordPush`, so the withdrawal is not treated as a repeat of the approval.
+- [x] **Step 4: Record the push in the same transaction as the decision.** `reviewProfessionalVerification` calls `recordPush(tx, "verification", request.id, [request.userId])`, except when the mismatch creates a manual-review entry: nothing is asked of the booker then. `withdrawVerification` calls `replacePush` with `input.verificationId`. `replacePush` deletes the existing row for that key, then calls `recordPush`, so the withdrawal is not treated as a repeat of the approval.
 
-- [ ] **Step 5: Implement `verificationPushBody`** and call it from `notificationBody`. Return null unless the record belongs to the user and is still their latest professional submission (`provider` not null, ordered as in `getProfessionalVerification`).
+- [x] **Step 5: Implement `verificationPushBody`** and call it from `notificationBody`. Return null unless the record belongs to the user and is still their latest professional submission (`provider` not null, ordered as in `getProfessionalVerification`).
 
-- [ ] **Step 6: Run the new tests, `notification.integration.test.ts` and `open-role/notify.integration.test.ts`.** Expected: PASS. Update TECH_SPEC §14 and add "verification result" to the Booker list in PRD §7.7. Commit: `feat(verification): notify bookers of the result`.
+- [x] **Step 6: Run the new tests, `notification.integration.test.ts` and `open-role/notify.integration.test.ts`.** Expected: PASS. Update TECH_SPEC §14 and add "verification result" to the Booker list in PRD §7.7. Commit: `feat(verification): notify bookers of the result`.
 
 ---
 
 ### Task 3: Withdraw from the ops console
 
-**Status:** Not started.
+**Status:** Done. Checked against the running console with a throwaway booker: search, missing reason, withdrawal, role removal, Withdrawn list, link from Open roles. On a conflict the message stays and the list is not refreshed, because refreshing would remove the row and the message with it. That message was not seen in a browser; the API's refusal is tested.
 
 **Files:**
 - Modify: `apps/admin/app/(console)/verification/page.tsx`, `actions.ts`
@@ -188,28 +188,28 @@ it("respects the setting") // preferences default: { category: "verification", e
 
 **Reason labels:** `evidence_not_theirs` "Evidence belongs to someone else"; `no_longer_valid` "Evidence no longer valid"; `misconduct` "Broke Castly's rules".
 
-- [ ] **Step 1: Add three views** in the open-roles tab style: Waiting (default, today's queue), Verified, Withdrawn. The URL holds `view`, `q` and `page`; an invalid value falls back to Waiting. Verified and Withdrawn have a search box ("Name, company or email").
+- [x] **Step 1: Add three views** in the open-roles tab style: Waiting (default, today's queue), Verified, Withdrawn. The URL holds `view`, `q` and `page`; an invalid value falls back to Waiting. Verified and Withdrawn have a search box ("Name, company or email").
 
-- [ ] **Step 2: Add the withdraw form** to each Verified row, following `RemoveForm`: a required reason and a destructive "Withdraw" button labelled "Withdraw verification for {name}". Above the button, say what will happen: "Takes {n} published roles off the board and closes unanswered interests. This can't be undone; the booker can apply again." Leave out the roles part when `publishedRoles` is 0. On `CONFLICT`, refresh and keep the message visible.
+- [x] **Step 2: Add the withdraw form** to each Verified row, following `RemoveForm`: a required reason and a destructive "Withdraw" button labelled "Withdraw verification for {name}". Above the button, say what will happen: "Takes {n} published roles off the board and closes unanswered interests. This can't be undone; the booker can apply again." Leave out the roles part when `publishedRoles` is 0. On `CONFLICT`, refresh and keep the message visible.
 
-- [ ] **Step 3: Show earlier withdrawals** in Waiting: "Verification withdrawn {date} · {reason}" under the submitted name.
+- [x] **Step 3: Show earlier withdrawals** in Waiting: "Verification withdrawn {date} · {reason}" under the submitted name.
 
-- [ ] **Step 4: Link from Open roles.** For a verified booker with an email, add "Review verification" to `/verification?view=verified&q={email}`. Taking down a scam role usually leads here next.
+- [x] **Step 4: Link from Open roles.** For a verified booker with an email, add "Review verification" to `/verification?view=verified&q={email}`. Taking down a scam role usually leads here next.
 
-- [ ] **Step 5: Verify.** `pnpm --filter admin typecheck`, lint and test: PASS. In a browser with a throwaway local booker, check search, withdraw with and without a reason, the second-admin conflict, and the Withdrawn tab. Remove the throwaway booker afterwards. Commit: `feat(admin): withdraw booker verification with a reason`.
+- [x] **Step 5: Verify.** `pnpm --filter admin typecheck`, lint and test: PASS. In a browser with a throwaway local booker, check search, withdraw with and without a reason, the second-admin conflict, and the Withdrawn tab. Remove the throwaway booker afterwards. Commit: `feat(admin): withdraw booker verification with a reason`.
 
 ---
 
 ### Task 4: Show it in the app
 
-**Status:** Not started.
+**Status:** Done. Checked on the iOS simulator: approved, all three withdrawal reasons, waiting, and the Profile row changing both ways. The "Notify me" button and the setting were checked with a simulated device status, because that build has no push. Not checked: Android, light mode.
 
 **Files:**
 - Modify: `apps/mobile/src/app/booker-verification.tsx`, `apps/mobile/src/notification/notification-settings.tsx`
 
 **Interfaces — consumes:** `withdrawalReason` (Task 1); category `verification` (Task 2); existing `pushDeviceOptions(userId)` and `syncPushDevice(true)`.
 
-- [ ] **Step 1: Explain a withdrawal** above the form, in the same place as the rejection messages:
+- [x] **Step 1: Explain a withdrawal** above the form, in the same place as the rejection messages:
 
 | Reason | Message |
 |---|---|
@@ -217,15 +217,15 @@ it("respects the setting") // preferences default: { category: "verification", e
 | `no_longer_valid` | We withdrew your verification because your evidence is no longer valid. Apply again with something current. |
 | `misconduct` | We withdrew your verification because of activity that breaks Castly’s rules. You can apply again, and a reviewer will look at what happened. |
 
-Follow each with: "Your roles are off the open-roles board until you’re verified again."
+Follow each with: "Any roles you published are off the open-roles board. You can publish them again once you’re verified."
 
-- [ ] **Step 2: Fix the approved text:** "You can now express interest in talent, message your matches and publish roles."
+- [x] **Step 2: Fix the approved text:** "You can now express interest in talent, message your matches and publish roles."
 
-- [ ] **Step 3: Offer the push while they wait.** Under review and In manual review: when the device is `registered`, say "We’ll notify you when it’s decided." When it is `enable`, show a secondary "Notify me" button that calls `syncPushDevice(true)`. Otherwise keep "You can check your status here."
+- [x] **Step 3: Offer the push while they wait.** Under review and In manual review: when the device is `registered`, say "We’ll notify you when it’s decided." When it is `enable`, show a secondary "Notify me" button that calls `syncPushDevice(true)`. Otherwise keep "You can check your status here."
 
-- [ ] **Step 4: Add the setting:** label "Verification updates", icon `verified`. Skip categories this build has no label for, so the next new category does not show an untitled row.
+- [x] **Step 4: Add the setting:** label "Verification updates", icon `verified`. Skip categories this build has no label for, so the next new category does not show an untitled row.
 
-- [ ] **Step 5: Verify on the iOS simulator** with a throwaway booker: approved, each withdrawal reason, resubmitting, the waiting screen, the new setting, and the Account row changing to "Not verified" after a withdrawal. Run mobile typecheck, lint and tests: PASS. Commit: `feat(mobile): explain withdrawn verification and offer result alerts`.
+- [x] **Step 5: Verify on the iOS simulator** with a throwaway booker: approved, each withdrawal reason, resubmitting, the waiting screen, the new setting, and the Account row changing to "Not verified" after a withdrawal. Run mobile typecheck, lint and tests: PASS. Commit: `feat(mobile): explain withdrawn verification and offer result alerts`.
 
 ---
 
