@@ -13,6 +13,7 @@ import {
 import { useCallback, useMemo, useRef, useState } from "react"
 
 import { deckGoal } from "@/deck/deck-goal"
+import { goalTracker, type GoalReached } from "@/deck/goal-reached"
 import { trpc } from "@/trpc/client"
 import { queryClient, trpcQuery } from "@/trpc/query-client"
 
@@ -79,6 +80,11 @@ export function useDeckSession(enabled: boolean, roleId: string | null, filters:
   const goal: DeckGoal | null = opening.data
     ? (latest?.goal ?? { target: opening.data.session.goalCount, shortlisted: 0 })
     : null
+  // Only the deck now open can have a goal to celebrate; a late answer for an earlier one can't.
+  const [reached, setReached] = useState<GoalReached | null>(null)
+  const goalReached = reached && reached.sessionId === sessionId ? reached : null
+  const dismissGoalReached = useCallback(() => setReached(null), [])
+  const [trackGoal] = useState(goalTracker)
   const undosLeft = latest ? latest.undosLeft : (opening.data?.session.undosLeft ?? null)
   const [swipes, setSwipes] = useState<{ sessionId: string; count: number } | null>(null)
   const liveSwipes = swipes && swipes.sessionId === sessionId ? swipes.count : 0
@@ -127,10 +133,12 @@ export function useDeckSession(enabled: boolean, roleId: string | null, filters:
         )
         if (direction === "interest") incrementSwipes()
         setProgress({ sessionId, goal: result.goal, undosLeft: result.undosLeft })
+        const met = trackGoal(sessionId, direction, result)
+        if (met) setReached(met)
         if (direction !== "pass") shortlistsChanged()
       })
     },
-    [sessionId, inOrder, shortlistsChanged],
+    [sessionId, inOrder, shortlistsChanged, trackGoal],
   )
 
   /** Takes back the last swipe; resolves with the talent to step back to. */
@@ -172,6 +180,9 @@ export function useDeckSession(enabled: boolean, roleId: string | null, filters:
     queued: opening.data?.session.queued ?? null,
     exhausted,
     goal,
+    /** Set by the swipe that meets the goal, until dismissed. */
+    goalReached,
+    dismissGoalReached,
     /** Whether there's a swipe this session to take back, within the undo limit. */
     canUndo: liveSwipes > 0 && undosLeft !== 0,
     undosLeft,
