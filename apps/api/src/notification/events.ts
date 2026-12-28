@@ -1,4 +1,5 @@
 import { schema, type Db } from "@workspace/db"
+import { and, eq } from "drizzle-orm"
 
 export type NotificationCategory =
   (typeof schema.notificationCategory.enumValues)[number]
@@ -51,4 +52,27 @@ export async function recordPush(
         schema.pushNotifications.subjectId,
       ],
     })
+}
+
+/**
+ * Records a push for a subject that has changed since its last one. A processed row would make
+ * `recordPush` treat the new event as a repeat, so it goes first.
+ */
+export async function replacePush(
+  tx: Tx,
+  category: NotificationCategory,
+  subjectId: string,
+  userId: string
+) {
+  const { pushNotifications } = schema
+  await tx
+    .delete(pushNotifications)
+    .where(
+      and(
+        eq(pushNotifications.userId, userId),
+        eq(pushNotifications.category, category),
+        eq(pushNotifications.subjectId, subjectId)
+      )
+    )
+  await recordPush(tx, category, subjectId, [userId])
 }

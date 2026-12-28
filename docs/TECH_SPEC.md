@@ -259,7 +259,8 @@ raised_hands             talent_id, role_id, created_at
 ```
 verifications            id, user_id, tier(phone|id|professional), provider,
                          provider_ref, status, evidence jsonb,
-                         reviewed_by, reviewed_at, expires_at
+                         reviewed_by, reviewed_at, expires_at,
+                         withdrawn_at, withdrawn_by, withdrawal_reason
 reports                  id, reporter_id, subject_type, subject_id, reason,
                          detail, status, resolution, handled_by, created_at
 moderation_events        id, subject_type, subject_id, source(auto|human),
@@ -544,6 +545,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 - **SMS fallback via Termii** for high-value events — new interest, new match — when a push has gone unacknowledged for a configured interval. Push delivery on low-end Android is genuinely unreliable, so this is a functional requirement, not a courtesy.
 - Per-category preferences and frequency caps in `notification_prefs`; a weekly digest as the low-intensity default.
 - Every notification write is idempotent on `(user_id, category, subject_id)` to survive job retries.
+- A booker is told when their verification is approved, rejected or withdrawn. A withdrawal replaces the approval's row, since both share a subject.
 
 ---
 
@@ -565,8 +567,9 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 | Professional (booker) | CAC lookup, work email domain, or manual portfolio review | Free | **Before first interest** |
 | ID (talent) | Smile ID document + liveness | Free | Optional |
 
-- The **booker gate is enforced in middleware** (`verifiedBooker`), not in the UI. An unverified booker may browse the deck but cannot swipe right, message, or publish a role.
+- The **booker gate is enforced in middleware** (`verifiedBooker`), not in the UI. An unverified booker may browse the deck but cannot swipe right, message, attach a brief to a match, or publish a role.
 - Manual professional review runs through the admin queue and sits on the booker activation path, so it is prioritised in the ops console (§7.9).
+- Ops can **withdraw** a professional approval with a reason (`admin.verification.withdraw`). The booker loses access at once: published roles come off the board and unanswered interests close. Matches and chats stay. The approval record is kept, there is no undo, and the booker may apply again.
 - Only provider references and outcomes are stored (§5.8).
 - Name-mismatch retries are expected to be common on Nigerian IDs; the flow allows up to 3 attempts with clear guidance before routing to manual review.
 

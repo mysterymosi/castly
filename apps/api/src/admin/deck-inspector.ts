@@ -16,6 +16,7 @@ import { deckCard, type Card } from "../deck/preview.js"
 import { loadRankingRows, rankingConfigFromRows } from "../deck/ranking-weights.js"
 import { reasonTexter } from "../deck/reason-text.js"
 import { newSeed, rankCandidatesInDetail } from "../deck/session.js"
+import { likeEscape } from "../search/like.js"
 import { auditSensitiveFilters } from "../search/talent-pool.js"
 import { AdminError } from "./errors.js"
 import { assertRankingSetting } from "./ranking-settings.js"
@@ -36,9 +37,6 @@ function bookerQuery(db: Db) {
     .innerJoin(schema.users, eq(schema.users.id, schema.bookerProfiles.userId))
     .leftJoin(schema.cities, eq(schema.cities.id, schema.bookerProfiles.cityId))
 }
-
-/** `%` and `_` in a search are literal characters, not wildcards. */
-const likeEscape = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 /** Bookers whose email or company name contains `query`. */
 export async function searchBookers(db: Db, query: string): Promise<{ bookers: AdminBookerSummary[] }> {

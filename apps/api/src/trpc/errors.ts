@@ -60,6 +60,7 @@ const bookerCode = {
   not_on_shortlist: "BAD_REQUEST",
   work_email_unavailable: "PRECONDITION_FAILED",
   verification_already_pending: "CONFLICT",
+  approval_required: "FORBIDDEN",
   invalid_avatar: "BAD_REQUEST",
 } as const
 
@@ -89,6 +90,7 @@ const adminCode = {
   invalid_ranking_setting: "BAD_REQUEST",
   role_not_on_board: "CONFLICT",
   role_not_removed: "CONFLICT",
+  verification_not_active: "CONFLICT",
   verification_not_pending: "CONFLICT",
   verification_self_review: "PRECONDITION_FAILED",
   verification_manual_decision: "BAD_REQUEST",

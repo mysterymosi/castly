@@ -4,6 +4,7 @@ import {
   professionalMethods,
   professionalVerificationAttemptLimit,
   type ProfessionalVerificationState,
+  type ProfessionalWithdrawalReason,
 } from "@workspace/schema"
 import { router } from "expo-router"
 import { useEffect, useState } from "react"
@@ -18,10 +19,21 @@ import { ScreenHeader } from "@/components/ui/screen-header"
 import { ErrorState, InlineError, LoadingState } from "@/components/ui/states"
 import { Text } from "@/components/ui/text"
 import { TextField } from "@/components/ui/text-field"
+import { pushDeviceOptions } from "@/notification/device-query"
+import { syncPushDevice } from "@/notification/push"
 import { queryClient, trpcQuery } from "@/trpc/query-client"
 
 type Method = keyof typeof professionalMethodLabels
 const verification = trpcQuery.booker.professionalVerification
+
+const withdrawalMessages: Record<ProfessionalWithdrawalReason, string> = {
+  evidence_not_theirs:
+    "We withdrew your verification because the evidence belongs to someone else. Apply again with your own.",
+  no_longer_valid:
+    "We withdrew your verification because your evidence is no longer valid. Apply again with something current.",
+  misconduct:
+    "We withdrew your verification because of activity that breaks Castly’s rules. You can apply again, and a reviewer will look at what happened.",
+}
 
 export default function BookerVerificationScreen() {
   const { me } = useSession()
@@ -34,11 +46,11 @@ export default function BookerVerificationScreen() {
   }))
   const state = review.data
 
+  // Ops can approve or withdraw at any time, so the badge elsewhere follows what this screen finds.
+  const result = state?.state
   useEffect(() => {
-    if (state?.state === "approved") {
-      void queryClient.invalidateQueries(trpcQuery.booker.getProfile.queryFilter())
-    }
-  }, [state?.state])
+    if (result) void queryClient.invalidateQueries(trpcQuery.booker.getProfile.queryFilter())
+  }, [result])
 
   const error = profile.error ?? review.error
   let content
@@ -68,11 +80,12 @@ export default function BookerVerificationScreen() {
         <Text variant="display-sm">{approved ? "You’re verified" : manual ? "In manual review" : "Under review"}</Text>
         <Text variant="body" tone="muted">
           {approved
-            ? "You can now express interest in talent and message your matches."
+            ? "You can now express interest in talent, message your matches and publish roles."
             : manual
-              ? "A reviewer will look at your submission after three name mismatches. You can check your status here."
-              : `We’ll review your ${state.method ? professionalMethodLabels[state.method].toLowerCase() : "request"}. You can check your status here.`}
+              ? "A reviewer will look at your submission after three name mismatches."
+              : `We’ll review your ${methodNames[state.method ?? "none"]}.`}
         </Text>
+        {approved ? null : <ResultAlert userId={me.id} />}
         {error ? <InlineError message={errorMessage(error, "Could not refresh your status")} /> : null}
         <Button
           label={approved ? "Done" : "Check status"}
@@ -87,6 +100,38 @@ export default function BookerVerificationScreen() {
       {content}
     </Screen>
   )
+}
+
+/** Mid-sentence names: only the acronym keeps its capitals. */
+const methodNames = {
+  cac: "CAC registration",
+  work_email: "work email",
+  production_history: "production credits",
+  none: "request",
+} as const
+
+/** How the booker will hear the decision: a push, an offer to turn pushes on, or by checking here. */
+function ResultAlert({ userId }: { userId: string }) {
+  const options = pushDeviceOptions(userId)
+  const device = useQuery(options)
+  const enable = useMutation({
+    mutationFn: () => syncPushDevice(true),
+    onSuccess: (status) => queryClient.setQueryData(options.queryKey, status),
+  })
+  const preferences = useQuery(trpcQuery.notification.preferences.queryOptions())
+  const wanted = preferences.data?.find((item) => item.category === "verification")?.enabled === true
+  if (wanted && device.data === "registered") {
+    return <Text variant="body" tone="muted">We’ll notify you when it’s decided.</Text>
+  }
+  if (wanted && device.data === "enable") {
+    return (
+      <View className="gap-2">
+        <Button variant="secondary" label="Notify me" loading={enable.isPending} onPress={() => enable.mutate()} />
+        {enable.isError ? <InlineError message="Could not turn on notifications. Try again when you’re online." /> : null}
+      </View>
+    )
+  }
+  return <Text variant="body" tone="muted">You can check your status here.</Text>
 }
 
 const header = <ScreenHeader title="Booker verification" onBack={() => router.back()} backLabel="Back to account" />
@@ -134,7 +179,9 @@ function VerificationForm({ review }: { review: ProfessionalVerificationState })
           <Text variant="display-sm">Verify your booker profile</Text>
           <Text variant="body" tone="muted">Choose how to show your professional work. Verification is free.</Text>
         </View>
-        {review.reviewReason === "name_mismatch" ? (
+        {review.withdrawalReason ? (
+          <InlineError message={`${withdrawalMessages[review.withdrawalReason]} Any roles you published are off the open-roles board. You can publish them again once you’re verified.`} />
+        ) : review.reviewReason === "name_mismatch" ? (
           <InlineError message={`The name didn’t match your evidence. Enter it exactly as shown, including spacing and name order. ${review.attemptsRemaining} of ${limit} attempts left.`} />
         ) : review.reviewReason === "insufficient_evidence" ? (
           <InlineError message="We couldn’t confirm your professional work from that submission. Try a clearer reference or a different method." />

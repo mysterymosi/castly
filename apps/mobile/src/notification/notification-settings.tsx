@@ -16,6 +16,7 @@ const icons = {
   message: "message",
   brief: "brief",
   open_role: "briefcase",
+  verification: "verified",
 } as const
 
 const labels = {
@@ -24,6 +25,7 @@ const labels = {
   message: "New messages",
   brief: "Role briefs",
   open_role: "New open roles",
+  verification: "Verification updates",
 }
 
 export function NotificationSettings({
@@ -99,7 +101,8 @@ function NativeNotificationSettings({
           className="mx-5 my-2"
         />
       ) : null}
-      {preferences.data?.map((item) => (
+      {/* The API can add a category before this build knows its name. */}
+      {preferences.data?.filter((item) => item.category in labels).map((item) => (
         <ListRow
           key={item.category}
           icon={icons[item.category]}

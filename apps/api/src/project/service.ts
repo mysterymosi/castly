@@ -20,7 +20,7 @@ import { and, asc, count, desc, eq, inArray, min, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { activeCities } from "../booker/service.js"
-import { hasProfessionalApproval } from "../booker/verification.js"
+import { assertApprovedForUpdate, hasProfessionalApproval } from "../booker/verification.js"
 import { announceOpenRole, shootOver } from "../open-role/service.js"
 import { requirementShapeError } from "../taxonomy/requirement-shape.js"
 import { ProjectError } from "./errors.js"
@@ -451,6 +451,7 @@ export async function updateRole(
 /** Idempotent: a role already on the board keeps its first publish time. */
 export async function publishRole(db: Db, bookerId: string, roleId: string): Promise<ProjectDetail> {
   const project = await db.transaction(async (tx) => {
+    await assertApprovedForUpdate(tx, bookerId)
     const owned = await lockOwnedRole(tx, bookerId, roleId)
     assertEditable(owned.project)
     if (owned.role.boardRemovedAt) {

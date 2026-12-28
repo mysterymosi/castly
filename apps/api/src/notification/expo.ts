@@ -3,6 +3,7 @@ import { and, eq, gt, isNotNull, isNull, or, sql } from "drizzle-orm"
 import type { PgBoss } from "pg-boss"
 import { z } from "zod"
 
+import { verificationPushBody } from "../booker/verification-push.js"
 import { interestHeadline } from "../interest/copy.js"
 import { openRoleOnBoard } from "../open-role/service.js"
 import { receiptQueue, type PushJob } from "./fanout.js"
@@ -148,6 +149,8 @@ async function notificationBody(db: Db, job: PushJob) {
       const role = await openRoleOnBoard(db, job.userId, job.subjectId)
       return role ? `New open role in ${role.cityName}: ${role.name}` : null
     }
+    case "verification":
+      return verificationPushBody(db, job.userId, job.subjectId)
   }
 }
 

@@ -12,6 +12,8 @@ import {
   adminSensitiveAuditInput,
   adminSensitiveAuditSchema,
   healthSchema,
+  professionalApprovalsInput,
+  professionalApprovalsSchema,
   professionalQueueInput,
   professionalQueueSchema,
   rankingSettingsSchema,
@@ -21,10 +23,12 @@ import {
   roleIdInput,
   updateVerticalWeightInput,
   verticalWeightsStateSchema,
+  withdrawVerificationInput,
 } from "@workspace/schema"
 
 import { listVerticalWeights, setVerticalWeight } from "../booker/vertical-weights.js"
 import { listProfessionalVerifications, reviewProfessionalVerification } from "../booker/professional-review.js"
+import { listApprovals, withdrawVerification } from "../booker/withdrawal.js"
 import { listForModeration, liftRemoval, removeFromBoard } from "../open-role/moderation.js"
 import { callProcedure } from "../trpc/errors.js"
 import { inspectorBooker, inspectSession, runInspectorDeck, searchBookers } from "./deck-inspector.js"
@@ -43,6 +47,18 @@ export const adminRouter = router({
       .input(reviewProfessionalVerificationInput)
       .output(healthSchema)
       .mutation(({ ctx, input }) => callProcedure(() => reviewProfessionalVerification(ctx.db, ctx.userId, input))),
+
+    /** Bookers who are verified now, or approvals that were withdrawn. */
+    approvals: adminProcedure
+      .input(professionalApprovalsInput)
+      .output(professionalApprovalsSchema)
+      .query(({ ctx, input }) => callProcedure(() => listApprovals(ctx.db, input))),
+
+    /** Ends a booker's access to talent. There is no undo; they apply again. */
+    withdraw: adminProcedure
+      .input(withdrawVerificationInput)
+      .output(healthSchema)
+      .mutation(({ ctx, input }) => callProcedure(() => withdrawVerification(ctx.db, ctx.userId, input))),
   }),
 
   /** Booker vertical → category cold-start weights (PRD §7.9), editable without a deploy. */

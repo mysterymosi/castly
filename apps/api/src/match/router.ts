@@ -1,7 +1,7 @@
 import { attachBriefInput, matchIdInput, matchListInput, matchListSchema, matchSchema } from "@workspace/schema"
 
 import { callProcedure } from "../trpc/errors.js"
-import { authedProcedure, bookerProcedure, router } from "../trpc/trpc.js"
+import { authedProcedure, router, verifiedBookerProcedure } from "../trpc/trpc.js"
 import { attachBrief, getMatch, listMatches } from "./service.js"
 
 /**
@@ -18,8 +18,8 @@ export const matchRouter = router({
     .output(matchSchema)
     .query(({ ctx, input }) => callProcedure(() => getMatch(ctx.db, ctx.userId, input.matchId))),
 
-  /** The booker attaches a role's brief, replacing any earlier one. */
-  attachBrief: bookerProcedure
+  /** The booker attaches a role's brief, replacing any earlier one. The talent reads it, so it needs approval. */
+  attachBrief: verifiedBookerProcedure
     .input(attachBriefInput)
     .output(matchSchema)
     .mutation(({ ctx, input }) => callProcedure(() => attachBrief(ctx.db, ctx.userId, input))),

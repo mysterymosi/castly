@@ -13,7 +13,13 @@ import type { z } from "zod"
 import { AdminError } from "../admin/errors.js"
 import { BookerError } from "./errors.js"
 import { isFreeMailDomain } from "./free-mail.js"
-import { activeProfessionalApproval, hasProfessionalApproval, pendingProfessionalRequest } from "./verification.js"
+import { recordPush } from "../notification/events.js"
+import {
+  activeProfessionalApproval,
+  hasProfessionalApproval,
+  latestProfessionalSubmission,
+  pendingProfessionalRequest,
+} from "./verification.js"
 
 const { bookerProfiles, users, verifications } = schema
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0]
@@ -54,10 +60,8 @@ async function attemptsRemaining(db: Pick<Db, "select">, userId: string) {
 }
 
 export async function getProfessionalVerification(db: Db, userId: string): Promise<ProfessionalVerificationState> {
-  const [[latest], approved, remaining, domain] = await Promise.all([
-    db.select().from(verifications).where(and(
-      eq(verifications.userId, userId), eq(verifications.tier, "professional"), isNotNull(verifications.provider),
-    )).orderBy(desc(verifications.createdAt), desc(verifications.id)).limit(1),
+  const [latest, approved, remaining, domain] = await Promise.all([
+    latestProfessionalSubmission(db, userId),
     hasProfessionalApproval(db, userId),
     attemptsRemaining(db, userId),
     workEmailDomain(db, userId),
@@ -67,13 +71,14 @@ export async function getProfessionalVerification(db: Db, userId: string): Promi
   let state: ProfessionalVerificationState["state"] = "not_started"
   if (approved) state = "approved"
   else if (latest?.status === "pending") state = latest.manualReview ? "manual_review" : "pending"
-  else if (latest?.status === "rejected") state = "retry"
+  else if (latest?.status === "rejected" || latest?.withdrawnAt) state = "retry"
 
   return {
     state,
     method,
     submittedName: latest?.submittedName ?? null,
     reviewReason: latest?.reviewReason ?? null,
+    withdrawalReason: approved ? null : (latest?.withdrawalReason ?? null),
     attemptsRemaining: remaining,
     workEmailDomain: domain,
   }
@@ -137,6 +142,14 @@ const inQueue = and(
 
 export async function listProfessionalVerifications(db: Db, page: number): Promise<ProfessionalQueue> {
   const phoneApproval = alias(verifications, "phone_approval")
+  const withdrawn = alias(verifications, "withdrawn")
+  const lastWithdrawal = db
+    .select({ reason: withdrawn.withdrawalReason, at: withdrawn.withdrawnAt })
+    .from(withdrawn)
+    .where(and(eq(withdrawn.userId, verifications.userId), isNotNull(withdrawn.withdrawnAt)))
+    .orderBy(desc(withdrawn.withdrawnAt), desc(withdrawn.id))
+    .limit(1)
+    .as("last_withdrawal")
   const [[statistics], [decisions], rows] = await Promise.all([
     db.select({
       pendingCount: count(),
@@ -174,21 +187,27 @@ export async function listProfessionalVerifications(db: Db, page: number): Promi
         eq(phoneApproval.tier, "phone"),
         eq(phoneApproval.status, "approved"),
       ))).mapWith(Boolean),
+      withdrawalReason: lastWithdrawal.reason,
+      withdrawnAt: lastWithdrawal.at,
     }).from(verifications)
       .innerJoin(users, eq(users.id, verifications.userId))
       .leftJoin(bookerProfiles, eq(bookerProfiles.userId, verifications.userId))
+      .leftJoinLateral(lastWithdrawal, sql`true`)
       .where(inQueue)
       .orderBy(asc(verifications.createdAt), asc(verifications.id))
       .limit(PAGE_SIZE + 1)
       .offset(page * PAGE_SIZE),
   ])
   return {
-    entries: rows.slice(0, PAGE_SIZE).map((row) => {
+    entries: rows.slice(0, PAGE_SIZE).map(({ withdrawalReason, withdrawnAt, ...row }) => {
       const domain = emailDomain(row.signInEmail)
       return {
         ...row,
         submittedAt: row.submittedAt.toISOString(),
         accountCreatedAt: row.accountCreatedAt.toISOString(),
+        previousWithdrawal: withdrawalReason && withdrawnAt
+          ? { reason: withdrawalReason, withdrawnAt: withdrawnAt.toISOString() }
+          : null,
         freeMail: domain !== null && isFreeMailDomain(domain),
       }
     }),
@@ -229,6 +248,7 @@ export async function reviewProfessionalVerification(db: Db, reviewerId: string,
       reviewedBy: reviewerId,
     }).where(eq(verifications.id, request.id))
     if (input.decision === "name_mismatch" && await attemptsRemaining(tx, request.userId) === 0) {
+      // No push: the booker has nothing to do until a reviewer makes the final decision.
       await tx.insert(verifications).values({
         userId: request.userId,
         tier: "professional",
@@ -237,6 +257,8 @@ export async function reviewProfessionalVerification(db: Db, reviewerId: string,
         submittedName: request.submittedName,
         manualReview: true,
       })
+    } else {
+      await recordPush(tx, "verification", request.id, [request.userId])
     }
     return { ok: true as const }
   })

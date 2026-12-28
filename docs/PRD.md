@@ -380,7 +380,7 @@ Non-negotiable. The single largest risk to this product is becoming a channel fo
 Mobile push plus SMS fallback for high-value events, given that push delivery on low-end Android is unreliable.
 
 - Talent: new interest received, match created, new message, portfolio milestone, verification result, profile-view digest, new open role matching their categories.
-- Booker: interest accepted, new message, "new talent matching your saved role," deck refreshed.
+- Booker: verification result, interest accepted, new message, "new talent matching your saved role," deck refreshed.
 - Frequency caps and full per-category controls. Weekly digest as a low-intensity default.
 
 ### 7.8 Monetization (v1: talent subscription)

@@ -96,6 +96,8 @@ describe("professional booker verification", () => {
     const first = await unverifiedBooker(w, "verification-email")
     const second = await unverifiedBooker(w, "verification-video")
     const { api: reviewer } = await newReviewer("verification-queue-age")
+    // A development database can hold real decisions from this week.
+    const { decidedCount: decidedBefore } = await reviewer.queue({})
     await db.update(schema.users).set({ email: "producer@studio.example" }).where(eq(schema.users.id, first.userId))
     await first.api.booker.professionalVerification.submit({ method: "work_email", submittedName: "Studio" })
     await expect(second.api.booker.professionalVerification.submit({
@@ -129,15 +131,18 @@ describe("professional booker verification", () => {
       { signInEmail: "Producer@GMAIL.com", freeMail: true, phoneConfirmed: true },
     ])
     expect(Date.parse(queue.entries[0]!.accountCreatedAt)).toBeLessThanOrEqual(Date.parse(queue.measuredAt))
-    expect(queue).toMatchObject({ decisionWindowDays: 7, decidedCount: 0, medianDecisionSeconds: null })
+    expect(queue).toMatchObject({ decisionWindowDays: 7, decidedCount: decidedBefore })
+    if (decidedBefore === 0) expect(queue.medianDecisionSeconds).toBeNull()
 
     await reviewer.review({ verificationId: queue.entries[0]!.id, decision: "insufficient_evidence" })
     // The decision median measures submission to decision, and survives the queue emptying.
     await reviewer.review({ verificationId: queue.entries[1]!.id, decision: "approve" })
     const decided = await reviewer.queue({})
-    expect(decided).toMatchObject({ pendingCount: 0, medianAgeSeconds: null, decidedCount: 2 })
-    expect(decided.medianDecisionSeconds).toBeGreaterThanOrEqual(2100)
-    expect(decided.medianDecisionSeconds).toBeLessThan(2110)
+    expect(decided).toMatchObject({ pendingCount: 0, medianAgeSeconds: null, decidedCount: decidedBefore + 2 })
+    if (decidedBefore === 0) {
+      expect(decided.medianDecisionSeconds).toBeGreaterThanOrEqual(2100)
+      expect(decided.medianDecisionSeconds).toBeLessThan(2110)
+    }
     await expect(first.api.booker.professionalVerification.status()).resolves.toMatchObject({
       state: "retry", reviewReason: "insufficient_evidence", attemptsRemaining: 3,
     })
