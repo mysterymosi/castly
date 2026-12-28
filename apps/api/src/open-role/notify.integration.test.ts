@@ -84,10 +84,9 @@ describe("new open role notifications", () => {
     const blocker = await talentIn(w)
     await db.insert(schema.blocks).values({ blockerId: blocker.userId, blockedId: bookerId })
     const open = await talentIn(w)
-    for (const roleId of ids) {
-      await api.role.unpublish({ roleId })
-      await api.role.publish({ roleId })
-    }
+    for (const roleId of ids) await api.role.unpublish({ roleId })
+    await api.role.publish({ roleId: ids[0]! })
+    await expect(api.role.publish({ roleId: ids[1]! })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
     expect(await told(ids[0]!)).toEqual([open.userId])
     expect(await told(ids[1]!), "a finished shoot").toEqual([])
   })

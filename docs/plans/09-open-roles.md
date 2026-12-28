@@ -12,7 +12,7 @@
 
 ### 9.1 Publish toggle
 
-**Status:** Done. Checked on the iOS simulator (publish, unpublish, missing fields, removed role, verification prompt). `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role until ops allow it again (9.8). Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
+**Status:** Done. Checked on the iOS simulator (publish, unpublish, missing fields, removed role, verification prompt). `role.publish` (`verifiedBooker`) and `role.unpublish` (`booker`, so a booker whose approval lapsed can still withdraw), migration `0037`. Roles gained `city_id`, because a published role must show a location. Publishing needs a brief, category and location; dates and rate are optional, and a published role cannot be edited to drop any of the three. A role whose shoot is over can't be published, and if the dates pass while it is published the booker's card says it is hidden (`role.shootOver`). A booker whose approval lapsed must unpublish a role before editing it, because an edit goes straight to the board. `openRole.browse` (`apps/api/src/open-role/`) returns the 50 newest published roles, unfiltered until 9.2, without the booker, company, project name or requirements. Archiving a project unpublishes its roles, and a suspended booker's roles are hidden. `admin.openRoles.unpublish` records a reason (`fee_solicitation | policy_breach`) and blocks republishing that role until ops allow it again (9.8). Mobile: location in the role form, and a switch with a confirmation on each role card. Tests: `src/project/role-publish.integration.test.ts`.
 
 `role.publish` / `unpublish`. Default off. Published role shows brief, category, location, shoot window, rate range if given, booker verification status.
 
@@ -83,6 +83,24 @@ Admin list of published briefs; remove if fee solicitation or policy breach.
 ## Exit gate
 
 Raised hand measurably lifts deck position for that role. Weekly cap holds. Entitlement test forbids selling raises. Publish defaults off.
+
+**Status:** Met on 2026-12-28, after a fresh review of the whole branch.
+
+- Raised hand lifts deck position: `src/deck/raised-hand.integration.test.ts`
+- Weekly cap holds, including simultaneous raises: `src/open-role/raise-hand.integration.test.ts`
+- Raises can't be sold: `packages/core/src/entitlements.test.ts`, `src/open-role/unsellable.guard.test.ts`
+- Publishing is off by default: `src/project/role-publish.integration.test.ts`
+
+Known gaps from the review, not fixed:
+
+- Role pushes go out 100 a minute, after all others. 20,000 matching talent takes over 3 hours, and steady heavy traffic in other categories would hold them back entirely.
+- The booker's project screen doesn't refetch on focus, so a takedown, a restore or a new approval can show late.
+- Allowing a role again keeps no history, so ops can't see repeat offenders.
+- `raiseHand` doesn't check the deck's country filter. This matters once there is a second country.
+- The publish-failure alert offers "Edit role" even when editing can't help.
+- The deck inspector offers "Raised hands a week" as an override, where it does nothing.
+- App builds from before M9 show an untitled row for `open_role` in notification settings.
+- No test covers publishing at the same moment as archiving or a takedown.
 
 ## Deferred
 

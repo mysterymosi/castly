@@ -105,6 +105,8 @@ const projectCode = {
   unknown_city: "BAD_REQUEST",
   board_incomplete: "PRECONDITION_FAILED",
   removed_from_board: "FORBIDDEN",
+  shoot_over: "PRECONDITION_FAILED",
+  approval_lapsed: "FORBIDDEN",
 } as const
 
 const openRoleCode = {

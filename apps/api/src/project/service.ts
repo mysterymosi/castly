@@ -20,7 +20,8 @@ import { and, asc, count, desc, eq, inArray, min, sql } from "drizzle-orm"
 import type { z } from "zod"
 
 import { activeCities } from "../booker/service.js"
-import { announceOpenRole } from "../open-role/service.js"
+import { hasProfessionalApproval } from "../booker/verification.js"
+import { announceOpenRole, shootOver } from "../open-role/service.js"
 import { requirementShapeError } from "../taxonomy/requirement-shape.js"
 import { ProjectError } from "./errors.js"
 
@@ -138,14 +139,19 @@ async function projectStats(db: Db, bookerId: string, projectIds: string[]) {
 
 async function loadRoles(db: Db, bookerId: string, projectId: string): Promise<Role[]> {
   const rows = await db
-    .select({ role: schema.roles, categoryName: schema.categories.name, cityName: schema.cities.name })
+    .select({
+      role: schema.roles,
+      categoryName: schema.categories.name,
+      cityName: schema.cities.name,
+      shootOver: shootOver(),
+    })
     .from(schema.roles)
     .leftJoin(schema.categories, eq(schema.roles.categoryId, schema.categories.id))
     .leftJoin(schema.cities, eq(schema.roles.cityId, schema.cities.id))
     .where(eq(schema.roles.projectId, projectId))
     .orderBy(asc(schema.roles.createdAt))
   const stats = await roleStats(db, bookerId, rows.map((r) => r.role.id))
-  return rows.map(({ role, categoryName, cityName }) => ({
+  return rows.map(({ role, categoryName, cityName, shootOver }) => ({
     id: role.id,
     projectId: role.projectId,
     name: role.name,
@@ -161,6 +167,7 @@ async function loadRoles(db: Db, bookerId: string, projectId: string): Promise<R
     rateCurrency: role.rateCurrency,
     requirements: role.requirements as RoleRequirements,
     isPublished: role.isPublished,
+    shootOver,
     boardRemoval: role.boardRemovalReason,
     ...(stats.get(role.id) ?? NO_ROLE_STATS),
     createdAt: role.createdAt.toISOString(),
@@ -423,6 +430,13 @@ export async function updateRole(
     await assertCity(tx, input.cityId)
     await validateRequirements(tx, input.requirements, input.brief)
     if (owned.role.isPublished) {
+      // Editing a role on the board publishes the new text, so it needs what publishing needs.
+      if (!(await hasProfessionalApproval(tx, bookerId))) {
+        throw new ProjectError(
+          "Your professional verification is no longer active. Take this role off the open-roles board to edit it.",
+          "approval_lapsed",
+        )
+      }
       assertBoardReady({ ...input, cityId: input.cityId === undefined ? owned.role.cityId : input.cityId })
     }
     await tx
@@ -444,6 +458,10 @@ export async function publishRole(db: Db, bookerId: string, roleId: string): Pro
     }
     assertBoardReady(owned.role)
     if (!owned.role.isPublished) {
+      const [shoot] = await tx.select({ over: shootOver() }).from(schema.roles).where(eq(schema.roles.id, roleId))
+      if (shoot?.over) {
+        throw new ProjectError("This role's shoot dates have passed. Change them to publish it.", "shoot_over")
+      }
       await tx
         .update(schema.roles)
         .set({ isPublished: true, publishedAt: new Date(), updatedAt: new Date() })

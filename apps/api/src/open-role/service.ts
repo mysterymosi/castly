@@ -54,14 +54,14 @@ async function talentScope(db: Reader, talentId: string) {
   }
 }
 
+/** The role's last shoot day has passed in Lagos. A role without dates is never over. */
+export function shootOver() {
+  return sql<boolean>`coalesce(coalesce(${roles.shootEndsOn}, ${roles.shootStartsOn}) < (now() at time zone 'Africa/Lagos')::date, false)`
+}
+
 /** Published, by an active booker (`users`), for a shoot that isn't over: what any talent can see. */
 export function boardVisible() {
-  const lastDay = sql`coalesce(${roles.shootEndsOn}, ${roles.shootStartsOn})`
-  return and(
-    eq(roles.isPublished, true),
-    eq(users.status, "active"),
-    sql`(${lastDay} is null or ${lastDay} >= (now() at time zone 'Africa/Lagos')::date)`,
-  )!
+  return and(eq(roles.isPublished, true), eq(users.status, "active"), not(shootOver()))!
 }
 
 /**

@@ -21,17 +21,22 @@ export async function publishRoles(
       brief: "A written brief.",
       categoryId: role.categoryId ?? w.categoryId,
       cityId: role.cityId ?? w.cityId,
-      shootStartsOn: role.shootStartsOn ?? null,
-      shootEndsOn: role.shootEndsOn ?? null,
+      shootStartsOn: null,
+      shootEndsOn: null,
       rateMin: null,
       rateMax: null,
     })
     const id = all.find((r) => r.name === role.name)!.id
     await b.api.role.publish({ roleId: id })
-    // The far future keeps these at the top of a database that holds other roles.
+    // The far future keeps these at the top of a database that holds other roles. Shoot dates are
+    // set after publishing, because a role whose shoot is over can't be published.
     await db
       .update(schema.roles)
-      .set({ publishedAt: new Date(Date.UTC(2090, 0, 1 + i)) })
+      .set({
+        publishedAt: new Date(Date.UTC(2090, 0, 1 + i)),
+        shootStartsOn: role.shootStartsOn ?? null,
+        shootEndsOn: role.shootEndsOn ?? null,
+      })
       .where(eq(schema.roles.id, id))
     ids.push(id)
   }

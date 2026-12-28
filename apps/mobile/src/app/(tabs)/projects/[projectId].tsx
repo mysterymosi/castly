@@ -89,6 +89,9 @@ function boardCaption(role: Role) {
     return "Removed by Castly for asking about something we don't allow, such as religion or marital status."
   }
   if (role.boardRemoval) return "Removed by Castly for breaking our rules."
+  if (role.isPublished && role.shootOver) {
+    return "Hidden from talent because the shoot dates have passed. Edit them to show it again."
+  }
   return role.isPublished ? "Talent can see this role." : "Off. Only you can see this role."
 }
 

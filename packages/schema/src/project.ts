@@ -80,6 +80,8 @@ export const roleSchema = z.object({
   requirements: z.record(z.string(), roleRequirementSchema),
   /** On the open-roles board. Off by default; only `role.publish` turns it on. */
   isPublished: z.boolean(),
+  /** The last shoot day has passed, so talent can't see the role even while it is published. */
+  shootOver: z.boolean().default(false),
   /** Set when ops removed the role from the board; the booker cannot publish it until ops allow it. */
   /** An installed app reads a reason added after it shipped as a general breach. */
   boardRemoval: boardRemovalReasonSchema.catch("policy_breach").nullable(),

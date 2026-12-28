@@ -1,5 +1,5 @@
 import { schema } from "@workspace/db"
-import { eq } from "drizzle-orm"
+import { eq, sql, type SQL } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { db } from "../db.js"
@@ -25,8 +25,8 @@ function roleFields(w: World) {
     brief: brief as string | null,
     categoryId: w.categoryId as string | null,
     cityId: w.cityId as string | null,
-    shootStartsOn: "2027-03-08",
-    shootEndsOn: "2027-03-09",
+    shootStartsOn: "2090-03-08",
+    shootEndsOn: "2090-03-09",
     rateMin: 150_000,
     rateMax: 300_000,
   }
@@ -76,8 +76,8 @@ describe("publishing a role to the open-roles board", () => {
       categoryName: "Actors",
       cityId: w.cityId,
       cityName: "Lagos",
-      shootStartsOn: "2027-03-08",
-      shootEndsOn: "2027-03-09",
+      shootStartsOn: "2090-03-08",
+      shootEndsOn: "2090-03-09",
       rateMin: 150_000,
       rateMax: 300_000,
       rateCurrency: "NGN",
@@ -122,6 +122,50 @@ describe("publishing a role to the open-roles board", () => {
     const { cityId: _cityId, ...rest } = r.fields
     const updated = await r.api.role.update({ roleId: r.roleId, ...rest, name: "Lead, renamed" })
     expect(updated.roles[0]).toMatchObject({ name: "Lead, renamed", cityId: r.fields.cityId, isPublished: true })
+  })
+
+  it("refuses to publish a role whose shoot is over, until its dates are fixed", async () => {
+    const past = { shootStartsOn: "2020-01-01", shootEndsOn: "2020-01-02" }
+    const r = await readyRole(await world(), past)
+    await expect(r.api.role.publish({ roleId: r.roleId })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message: expect.stringContaining("dates have passed"),
+    })
+    await r.api.role.update({ roleId: r.roleId, ...r.fields, shootStartsOn: "2090-03-08", shootEndsOn: "2090-03-09" })
+    const published = await r.api.role.publish({ roleId: r.roleId })
+    expect(published.roles[0]).toMatchObject({ isPublished: true, shootOver: false })
+  })
+
+  it("tells the booker when a published role's shoot has ended, since talent no longer see it", async () => {
+    const r = await readyRole(await world())
+    await r.api.role.publish({ roleId: r.roleId })
+    const talent = await talentApi()
+    const today = sql`(now() at time zone 'Africa/Lagos')::date`
+    const setLastDay = (day: SQL) =>
+      db.update(schema.roles).set({ shootStartsOn: day, shootEndsOn: null }).where(eq(schema.roles.id, r.roleId))
+    const role = async () => (await r.api.project.get({ projectId: r.projectId })).roles[0]
+
+    await setLastDay(today)
+    expect(await role()).toMatchObject({ isPublished: true, shootOver: false })
+    expect(await onBoard(talent, r.roleId)).toBeDefined()
+
+    await setLastDay(sql`${today} - 1`)
+    expect(await role()).toMatchObject({ isPublished: true, shootOver: true })
+    expect(await onBoard(talent, r.roleId)).toBeUndefined()
+  })
+
+  it("stops a booker whose approval lapsed from changing what's on the board", async () => {
+    const r = await readyRole(await world())
+    await r.api.role.publish({ roleId: r.roleId })
+    await db.delete(schema.verifications).where(eq(schema.verifications.userId, r.userId))
+    const edit = { roleId: r.roleId, ...r.fields, brief: "A different job entirely." }
+
+    await expect(r.api.role.update(edit)).rejects.toMatchObject({ code: "FORBIDDEN" })
+    expect(await onBoard(await talentApi(), r.roleId)).toMatchObject({ brief })
+
+    // Off the board, the role is private again and theirs to edit.
+    await r.api.role.unpublish({ roleId: r.roleId })
+    expect((await r.api.role.update(edit)).roles[0]).toMatchObject({ brief: edit.brief })
   })
 
   it("keeps the first publish time when published twice", async () => {
