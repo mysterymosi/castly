@@ -4,6 +4,7 @@ import type { Match, MatchBrief, matchListInput } from "@workspace/schema"
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm"
 import type { z } from "zod"
 
+import { assertApprovedForUpdate } from "../booker/verification.js"
 import { verticalNoun } from "../interest/copy.js"
 import { imageThumbUrl } from "../media/service.js"
 import { recordPush } from "../notification/events.js"
@@ -204,6 +205,7 @@ export async function attachBrief(
     rateCurrency: role.rateCurrency,
   }
   await db.transaction(async (tx) => {
+    await assertApprovedForUpdate(tx, bookerId)
     await tx.update(schema.matches)
       .set({ brief, briefAttachedAt: new Date() })
       .where(eq(schema.matches.id, found.match.id))

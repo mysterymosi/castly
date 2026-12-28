@@ -10,7 +10,7 @@
 
 **Spec:** [PRD](../PRD.md) §7.6, §7.6.1, §7.7. [TECH_SPEC](../TECH_SPEC.md) §14, §16. Extends [M7](07-trust.md) 7.3. The specs do not describe withdrawal; the decisions below fill that gap.
 
-**Status:** In progress.
+**Status:** Done, on branch `feat/m7b-verification-outcomes`.
 
 ## Decisions
 
@@ -231,6 +231,8 @@ Follow each with: "Any roles you published are off the open-roles board. You can
 
 ## Exit gate
 
+**Met 2026-12-28.** An independent review found that a withdrawn booker could still attach a rewritten brief to a match; `match.attachBrief` now needs approval too.
+
 - Ops can find a verified booker and withdraw approval without SQL.
 - That booker then cannot send interest, message or publish; their roles are off the board; their unanswered interests are closed.
 - Approval, rejection and withdrawal each create exactly one push with the right text.
@@ -243,6 +245,13 @@ Follow each with: "Any roles you published are off the open-roles board. You can
 - **Opening the right screen from a push.** Tapping any push only opens the app today.
 - **Suspending accounts, and warning talent already chatting with the booker** (7.6 and 7.7).
 - **Checking CAC numbers automatically and matching the applicant to the company's directors.**
+
+## Known gaps
+
+- If an approval push is still waiting to retry when ops withdraw, the booker can get the withdrawal push twice. The text is right both times.
+- A swipe caught mid-withdrawal shows "Interest wasn't sent" without a link to verification. The next one shows it.
+- Release the app before the API. Older builds show an unnamed switch in notification settings, and a withdrawn booker sees the plain form with no reason.
+- Talent also see the "Verification updates" setting, though only bookers get these pushes today.
 
 ## Risks
 

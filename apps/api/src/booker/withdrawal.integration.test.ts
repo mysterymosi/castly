@@ -58,7 +58,7 @@ describe("withdrawing a booker's verification", () => {
     const cards = await dealt(w, b.api)
     await b.api.deck.swipe({ ...cards[0]!, direction: "interest" })
     const [sent] = await interestsOf(b.userId)
-    const { conversationId } = await caller(sent!.talentId).interest.accept({ interestId: sent!.id })
+    const { conversationId, matchId } = await caller(sent!.talentId).interest.accept({ interestId: sent!.id })
 
     const { adminId, api } = await newAdmin()
     const before = await approvalOf(b.userId)
@@ -68,6 +68,8 @@ describe("withdrawing a booker's verification", () => {
     await expect(b.api.deck.swipe({ ...cards[1]!, direction: "interest" })).rejects.toMatchObject(forbidden)
     await expect(b.api.message.send({ conversationId, body: "Hello" })).rejects.toMatchObject(forbidden)
     await expect(b.api.role.publish({ roleId: b.ids[0]! })).rejects.toMatchObject(forbidden)
+    // A brief is text the talent reads in the chat, so it counts as contact.
+    await expect(b.api.match.attachBrief({ matchId, roleId: b.ids[0]! })).rejects.toMatchObject(forbidden)
     await expect(b.api.deck.swipe({ ...cards[1]!, direction: "pass" })).resolves.toBeTruthy()
     await expect(caller(sent!.talentId).message.send({ conversationId, body: "Still there?" })).resolves.toBeTruthy()
 
@@ -156,6 +158,22 @@ describe("withdrawing a booker's verification", () => {
     const outcome = await duringWithdrawal(adminId, (await approvalOf(b.userId)).id, () => b.api.role.publish({ roleId }))
     expect(outcome).toBe("FORBIDDEN")
     expect(await publishedOf([roleId])).toEqual([])
+  })
+
+  it("shares no brief when attaching one races the withdrawal", async () => {
+    const w = await world()
+    await talentIn(w)
+    const b = await publishRoles(w, [{ name: "Brief race" }])
+    const [card] = await dealt(w, b.api)
+    await b.api.deck.swipe({ ...card!, direction: "interest" })
+    const [sent] = await interestsOf(b.userId)
+    const { matchId } = await caller(sent!.talentId).interest.accept({ interestId: sent!.id })
+    const { adminId } = await newAdmin()
+    const outcome = await duringWithdrawal(adminId, (await approvalOf(b.userId)).id, () =>
+      b.api.match.attachBrief({ matchId, roleId: b.ids[0]! }))
+    expect(outcome).toBe("FORBIDDEN")
+    const [match] = await db.select().from(schema.matches).where(eq(schema.matches.id, matchId))
+    expect(match!.brief).toBeNull()
   })
 
   it("lets the booker apply again, and shows the reviewer why they lost it", async () => {

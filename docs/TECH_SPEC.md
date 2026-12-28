@@ -567,7 +567,7 @@ A persistent client queue in MMKV holding upload intents with their tus fingerpr
 | Professional (booker) | CAC lookup, work email domain, or manual portfolio review | Free | **Before first interest** |
 | ID (talent) | Smile ID document + liveness | Free | Optional |
 
-- The **booker gate is enforced in middleware** (`verifiedBooker`), not in the UI. An unverified booker may browse the deck but cannot swipe right, message, or publish a role.
+- The **booker gate is enforced in middleware** (`verifiedBooker`), not in the UI. An unverified booker may browse the deck but cannot swipe right, message, attach a brief to a match, or publish a role.
 - Manual professional review runs through the admin queue and sits on the booker activation path, so it is prioritised in the ops console (§7.9).
 - Ops can **withdraw** a professional approval with a reason (`admin.verification.withdraw`). The booker loses access at once: published roles come off the board and unanswered interests close. Matches and chats stay. The approval record is kept, there is no undo, and the booker may apply again.
 - Only provider references and outcomes are stored (§5.8).
