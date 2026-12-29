@@ -102,7 +102,7 @@ Known gaps from the review, not fixed:
 - App builds from before M9 show an untitled row for `open_role` in notification settings.
 - No test covers publishing at the same moment as archiving or a takedown.
 
-Fixed after merge, from review comments on the pull request: a role could be added to a project while it was being archived; publishing without current approval now opens the verification sheet; in the ops console, a malformed page number no longer switches lists and a failed takedown keeps the chosen reason. CI now runs `db:assert-prohibited`.
+Fixed after merge, from review comments on the pull request: a role could be added to a project while it was being archived; publishing without current approval now opens the verification sheet; in the ops console, a malformed page number no longer switches lists and a failed takedown keeps the chosen reason. CI now runs `db:assert-prohibited`. If the API is unreachable, the console shows an error page with "Try again" (`apps/admin/app/error.tsx`).
 
 ## Deferred
 
