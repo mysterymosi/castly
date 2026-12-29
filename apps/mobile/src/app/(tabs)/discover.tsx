@@ -225,9 +225,13 @@ export default function DiscoverScreen() {
   const isFocused = useIsFocused()
   const { goalReached, dismissGoalReached } = deck
   const goalSheetOpen = !!goalReached && isFocused && !filtersOpen && !verificationOpen && !menuOpen
+  // Once per goal, though the sheet can hide and come back.
+  const celebrated = useRef<typeof goalReached>(null)
   useEffect(() => {
-    if (goalSheetOpen) haptics.success()
-  }, [goalSheetOpen])
+    if (!goalSheetOpen || celebrated.current === goalReached) return
+    celebrated.current = goalReached
+    haptics.success()
+  }, [goalSheetOpen, goalReached])
   // Kept while the sheet slides away, so its text doesn't change on the way out.
   const [lastGoal, setLastGoal] = useState(goalReached)
   if (goalReached && goalReached !== lastGoal) setLastGoal(goalReached)

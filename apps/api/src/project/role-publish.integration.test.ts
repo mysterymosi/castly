@@ -1,9 +1,12 @@
-import { schema } from "@workspace/db"
+import { setTimeout as sleep } from "node:timers/promises"
+
+import { schema, type Db } from "@workspace/db"
 import { eq, sql, type SQL } from "drizzle-orm"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { db } from "../db.js"
 import { booker, caller, cleanupDeckFixtures, newUser, world, type World } from "../test/deck-fixtures.js"
+import { archiveProject } from "./service.js"
 
 const brief = "Warm, confident lead for a bank's TV spot. Two shoot days."
 
@@ -192,6 +195,20 @@ describe("publishing a role to the open-roles board", () => {
     expect(archived.roles[0]).toMatchObject({ isPublished: false })
     expect(await onBoard(await talentApi(), r.roleId)).toBeUndefined()
     await expect(r.api.role.publish({ roleId: r.roleId })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" })
+  })
+
+  it("adds no role to a project that is being archived", async () => {
+    const r = await readyRole(await world())
+    let adding: Promise<unknown> | undefined
+    await db.transaction(async (tx) => {
+      await archiveProject(tx as unknown as Db, r.userId, r.projectId)
+      // Archived but not yet committed, so an unlocked read still sees an active project.
+      adding = r.api.role.create({ projectId: r.projectId, ...r.fields })
+        .then(() => "succeeded", (error: { code?: string }) => error.code)
+      await sleep(400)
+    })
+    expect(await adding).toBe("PRECONDITION_FAILED")
+    expect((await r.api.project.get({ projectId: r.projectId })).roles).toHaveLength(1)
   })
 
   it("hides a suspended booker's roles", async () => {

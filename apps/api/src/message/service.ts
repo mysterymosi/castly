@@ -3,6 +3,7 @@ import { schema } from "@workspace/db"
 import type { Message, MessageSendInput } from "@workspace/schema"
 import { and, desc, eq, isNull, lt, ne, sql } from "drizzle-orm"
 
+import { assertApprovedForUpdate } from "../booker/verification.js"
 import { toMediaStatus } from "../media/service.js"
 import { recordPush } from "../notification/events.js"
 import { MessageError } from "./errors.js"
@@ -94,7 +95,7 @@ async function requireUsableMedia(db: Db, userId: string, input: MessageSendInpu
  * conversation read for the sender up to that message.
  */
 export async function sendMessage(db: Db, userId: string, input: MessageSendInput): Promise<Message> {
-  await requireParticipant(db, userId, input.conversationId)
+  const { bookerId } = await requireParticipant(db, userId, input.conversationId)
 
   const earlier = await earlierSend(db, userId, input)
   if (earlier) return toMessage(earlier, await loadMedia(db, earlier.mediaId))
@@ -102,6 +103,7 @@ export async function sendMessage(db: Db, userId: string, input: MessageSendInpu
   const media = input.kind === "text" ? null : await requireUsableMedia(db, userId, input)
 
   const row = await db.transaction(async (tx) => {
+    if (userId === bookerId) await assertApprovedForUpdate(tx, bookerId)
     const [created] = await tx
       .insert(schema.messages)
       .values({

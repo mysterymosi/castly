@@ -8,3 +8,9 @@ export const dateTime = (iso: string) =>
 export function param(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
 }
+
+/** A `page` searchParam as a page index. Missing or malformed values mean the first page. */
+export function pageParam(value: string | string[] | undefined) {
+  const page = Number(param(value) ?? 0)
+  return Number.isInteger(page) && page >= 0 && page <= 10_000 ? page : 0
+}

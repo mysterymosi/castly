@@ -43,8 +43,8 @@ export async function hasProfessionalApproval(db: Pick<Db, "select">, userId: st
 
 /**
  * Checks approval and holds it until the transaction ends. A request passes the access check before
- * its transaction starts, so without this it could send an interest or publish a role just after a
- * withdrawal closed them. Call it before taking any other lock: a withdrawal locks this row first.
+ * its transaction starts, so without this it could send an interest or message, or publish a role,
+ * just after a withdrawal. Call it before taking any other lock: a withdrawal locks this row first.
  */
 export async function assertApprovedForUpdate(tx: Tx, bookerId: string) {
   await tx.select({ userId: bookerProfiles.userId }).from(bookerProfiles)

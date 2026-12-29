@@ -176,6 +176,23 @@ describe("withdrawing a booker's verification", () => {
     expect(match!.brief).toBeNull()
   })
 
+  it("sends no message when one races the withdrawal, and still lets the talent write", async () => {
+    const w = await world()
+    await talentIn(w)
+    const b = await booker(w, "withdrawal-message-race")
+    const [card] = await dealt(w, b.api)
+    await b.api.deck.swipe({ ...card!, direction: "interest" })
+    const [sent] = await interestsOf(b.userId)
+    const talent = caller(sent!.talentId)
+    const { conversationId } = await talent.interest.accept({ interestId: sent!.id })
+    const { adminId } = await newAdmin()
+    const outcome = await duringWithdrawal(adminId, (await approvalOf(b.userId)).id, () =>
+      b.api.message.send({ conversationId, body: "Are you free?" }))
+    expect(outcome).toBe("FORBIDDEN")
+    await talent.message.send({ conversationId, body: "Hello" })
+    expect((await talent.message.list({ conversationId })).messages.map((m) => m.body)).toEqual(["Hello"])
+  })
+
   it("lets the booker apply again, and shows the reviewer why they lost it", async () => {
     const w = await world()
     const b = await publishRoles(w, [{ name: "Again" }])
