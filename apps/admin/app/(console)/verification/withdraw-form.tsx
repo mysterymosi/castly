@@ -29,7 +29,7 @@ export function WithdrawForm({ id, name, publishedRoles }: { id: string; name: s
         {publishedRoles > 0 ? `Takes ${roles} off the board and closes` : "Closes"} unanswered interests. This
         can&apos;t be undone; the booker can apply again.
       </p>
-      <Button type="submit" variant="destructive" disabled={pending} aria-label={pending ? undefined : `Withdraw verification for ${name}`}>
+      <Button type="submit" variant="destructive" disabled={pending} aria-label={`${pending ? "Withdrawing" : "Withdraw"} verification for ${name}`}>
         {pending ? "Withdrawing…" : "Withdraw"}
       </Button>
       {error ? <ErrorNote>{error}</ErrorNote> : null}

@@ -24,7 +24,7 @@ export function RemoveForm({ id, name }: { id: string; name: string }) {
           </option>
         ))}
       </SelectField>
-      <Button type="submit" variant="destructive" disabled={pending} aria-label={pending ? undefined : `Take down ${name}`}>
+      <Button type="submit" variant="destructive" disabled={pending} aria-label={`${pending ? "Taking down" : "Take down"} ${name}`}>
         {pending ? "Taking down…" : "Take down"}
       </Button>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
@@ -37,7 +37,7 @@ export function AllowForm({ id, name }: { id: string; name: string }) {
   return (
     <form action={action} className="flex w-52 flex-col items-start gap-2">
       <input type="hidden" name="roleId" value={id} />
-      <Button type="submit" variant="outline" disabled={pending} aria-label={pending ? undefined : `Allow ${name} again`}>
+      <Button type="submit" variant="outline" disabled={pending} aria-label={pending ? `Allowing ${name} again` : `Allow ${name} again`}>
         {pending ? "Saving…" : "Allow again"}
       </Button>
       {error ? <ErrorNote>{error}</ErrorNote> : null}
