@@ -1,7 +1,6 @@
 import {
   professionalApprovalsInput,
   professionalMethodLabels,
-  professionalQueueInput,
   type ProfessionalQueue,
 } from "@workspace/schema"
 import type { Metadata } from "next"
@@ -9,7 +8,7 @@ import Link from "next/link"
 
 import { TableFrame } from "@/components/deck-parts"
 import { adminCall } from "@/lib/api"
-import { dateTime, param } from "@/lib/format"
+import { dateTime, pageParam, param } from "@/lib/format"
 
 import { Approvals } from "./approvals"
 import { Evidence } from "./evidence"
@@ -77,16 +76,14 @@ const descriptions = {
 /** Waiting for review by default; the other two views list approvals. */
 export default async function VerificationPage({ searchParams }: PageProps<"/verification">) {
   const raw = await searchParams
-  const rawPage = param(raw.page)
-  const page = rawPage === undefined ? undefined : Number(rawPage)
-  const query = param(raw.q)?.trim()
+  const page = pageParam(raw.page)
+  const query = param(raw.q)?.trim().slice(0, 120)
   const approvals = professionalApprovalsInput.safeParse({
     view: param(raw.view),
     // One character is too short to search for, so it lists everyone.
     query: query && query.length >= 2 ? query : undefined,
     page,
   })
-  const queueParams = professionalQueueInput.safeParse({ page })
   const view = approvals.success ? approvals.data.view : "waiting"
 
   return (
@@ -107,7 +104,7 @@ export default async function VerificationPage({ searchParams }: PageProps<"/ver
           </Link>
         ))}
       </nav>
-      {approvals.success ? <Approvals {...approvals.data} /> : <Queue page={queueParams.success ? queueParams.data.page : 0} />}
+      {approvals.success ? <Approvals {...approvals.data} /> : <Queue page={page} />}
     </>
   )
 }

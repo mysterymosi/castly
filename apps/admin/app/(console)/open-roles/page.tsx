@@ -1,10 +1,10 @@
-import { adminOpenRolesInput, type AdminOpenRole } from "@workspace/schema"
+import type { AdminOpenRole } from "@workspace/schema"
 import type { Metadata } from "next"
 import Link from "next/link"
 
 import { TableFrame } from "@/components/deck-parts"
 import { adminCall } from "@/lib/api"
-import { dateTime, param } from "@/lib/format"
+import { dateTime, pageParam, param } from "@/lib/format"
 
 import { removalReasonLabels } from "./reasons"
 import { AllowForm, RemoveForm } from "./role-forms"
@@ -64,12 +64,8 @@ function Status({ role }: { role: AdminOpenRole }) {
 
 export default async function OpenRolesPage({ searchParams }: PageProps<"/open-roles">) {
   const raw = await searchParams
-  const rawPage = param(raw.page)
-  const parsed = adminOpenRolesInput.safeParse({
-    view: param(raw.view) ?? "published",
-    page: rawPage === undefined ? undefined : Number(rawPage),
-  })
-  const { view, page } = parsed.success ? parsed.data : { view: "published" as const, page: 0 }
+  const view: View = param(raw.view) === "removed" ? "removed" : "published"
+  const page = pageParam(raw.page)
   const { entries, hasMore } = await adminCall((api) => api.admin.openRoles.list.query({ view, page }))
 
   return (
