@@ -249,6 +249,7 @@ Follow each with: "Any roles you published are off the open-roles board. You can
 ## Known gaps
 
 - If an approval push is still waiting to retry when ops withdraw, the booker can get the withdrawal push twice. The text is right both times.
+- Fixed after merge: a booker's message already being sent when ops withdraw is now refused (`sendMessage` calls `assertApprovedForUpdate`).
 - A swipe caught mid-withdrawal shows "Interest wasn't sent" without a link to verification. The next one shows it.
 - Release the app before the API. Older builds show an unnamed switch in notification settings, and a withdrawn booker sees the plain form with no reason.
 - Talent also see the "Verification updates" setting, though only bookers get these pushes today.

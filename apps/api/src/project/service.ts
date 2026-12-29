@@ -370,12 +370,21 @@ export async function createRole(
   bookerId: string,
   input: z.output<typeof createRoleInput>,
 ): Promise<ProjectDetail> {
-  const project = await ownedProject(db, bookerId, input.projectId)
-  assertEditable(project)
-  await assertCategory(db, input.categoryId)
-  await assertCity(db, input.cityId)
-  await validateRequirements(db, input.requirements, input.brief)
-  await db.insert(schema.roles).values({ projectId: project.id, ...roleValues(input) })
+  const project = await db.transaction(async (tx) => {
+    // The lock archiving takes, so no role lands in a project that is being archived.
+    const [owned] = await tx
+      .select()
+      .from(schema.projects)
+      .where(and(eq(schema.projects.id, input.projectId), eq(schema.projects.bookerId, bookerId)))
+      .for("update")
+    if (!owned) throw new ProjectError("Project not found", "project_not_found")
+    assertEditable(owned)
+    await assertCategory(tx, input.categoryId)
+    await assertCity(tx, input.cityId)
+    await validateRequirements(tx, input.requirements, input.brief)
+    await tx.insert(schema.roles).values({ projectId: owned.id, ...roleValues(input) })
+    return owned
+  })
   return detail(db, project)
 }
 
