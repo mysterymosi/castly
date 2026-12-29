@@ -1,4 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query"
+import { TRPCClientError } from "@trpc/client"
 import {
   bookerProfileStateSchema,
   projectDetailSchema,
@@ -394,6 +395,13 @@ export default function ProjectScreen() {
       haptics.success()
     } catch (caught) {
       haptics.error()
+      // The profile here hadn't loaded, or approval has changed since it did.
+      if (caught instanceof TRPCClientError && caught.data?.verificationRequired === true) {
+        // Refreshed first, or the sheet could open saying an old approval still stands.
+        await profileQuery.refetch()
+        setVerificationOpen(true)
+        return
+      }
       Alert.alert(
         published ? "Couldn't publish the role" : "Couldn't take the role down",
         errorMessage(caught, "Try again in a moment."),
