@@ -1,6 +1,15 @@
 # Castly
 
-Swipe-based talent discovery. Monorepo: **pnpm** workspaces + **Turborepo**.
+Swipe-based talent discovery. Talent build a portfolio on their phone, and bookers browse, shortlist and message them.
+
+This is a TypeScript monorepo (**pnpm** workspaces + **Turborepo**) in active development.
+
+## Highlights
+
+- **One product, four apps:** Expo mobile app, Next.js public portfolios, Next.js admin console, and a tRPC API
+- **Typed end to end:** Drizzle schema on Postgres, tRPC procedures and shared packages
+- **Checked in CI:** type checking, linting, unit tests, and integration tests against a real Postgres database
+- **Guardrails in code:** a CI check fails the build if prohibited personal attributes, such as religion, are added to the data model
 
 ## Apps
 
